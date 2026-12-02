@@ -26,6 +26,10 @@ export const DIFFICULTIES: Record<Difficulty, DifficultyConfig> = {
     spawnBase: 190,
     spawnStep: 8,
     spawnMin: 60,
+    barrelHurtsPlayer: true,
+    bossFireMul: 1.5,
+    bossBaseBias: 0.45,
+    bossShieldTicks: 1500,
   },
   easy: {
     id: "easy",
@@ -51,5 +55,9 @@ export const DIFFICULTIES: Record<Difficulty, DifficultyConfig> = {
     spawnBase: 260,
     spawnStep: 5,
     spawnMin: 150,
+    barrelHurtsPlayer: false,
+    bossFireMul: 2,
+    bossBaseBias: 0.25,
+    bossShieldTicks: 2700,
   },
 };

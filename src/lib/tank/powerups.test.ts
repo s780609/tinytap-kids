@@ -172,7 +172,7 @@ test("手榴彈：全滅、不給分、計 destroyed", () => {
   assert.equal(s.enemies.length, 0);
   assert.equal(s.score, 500, "只有道具本身的 500 分");
   assert.equal(s.destroyed, 3);
-  assert.deepEqual({ ...s.kills }, { basic: 0, fast: 0, power: 0, armor: 0 });
+  assert.deepEqual({ ...s.kills }, { basic: 0, fast: 0, power: 0, armor: 0, amphi: 0, boss: 0 });
   assert.equal(tally(s).total, 0, "不進結算表");
   assert.equal(ev.filter((e) => e.type === "explode" && e.big).length, 3);
 });
