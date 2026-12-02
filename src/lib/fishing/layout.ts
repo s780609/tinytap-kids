@@ -68,9 +68,10 @@ export function computeLayout(w: number, h: number): PondLayout {
       grass: { x: x0, y: top, w: side, h: h - top },
       rodBase: { x: x0 + 10, y: h - 6 },
       rodTip: { x: x0 - 44, y: top + Math.round(pond.h * 0.3) },
-      bucket: { x: x0 + 62, y: top + 62 },
+      // 水桶的數字和餌盒要隔開（草地最窄只有 190px）
+      bucket: { x: x0 + 52, y: top + 62 },
       bin: { x: w - 56, y: h - 66 },
-      bait: { x: w - 46, y: top + 58 },
+      bait: { x: w - 40, y: top + 58 },
       reel: { x: x0 + side / 2, y: top + (h - top) / 2 - 16, size: reelSize },
       junk: { x: w - 130, y: h - 42 },
       // 餌盒和回收桶中間

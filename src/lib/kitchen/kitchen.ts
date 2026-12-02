@@ -2,7 +2,10 @@
  * 小小廚房：料理、配料與擺放規則（純函式，方便測試）。
  * 料理畫在 200×200 的座標裡，配料只能放在料理表面（一個橢圓）上。
  * 配料的圖在 components/toddler/kitchen/KitchenArt.tsx（id 對應）。
+ * 另外有「客人點餐」的出題與檢查、作品收藏的存檔格式。
  */
+
+import { rand } from "../tank/rng.ts";
 
 export type ToppingId =
   // 甜點
@@ -38,7 +41,22 @@ export type ToppingId =
   | "cheese"
   | "ham"
   | "basil"
-  | "onion";
+  | "onion"
+  // 聖代
+  | "scoopVanilla"
+  | "scoopStrawberry"
+  | "scoopChoco"
+  | "scoopMint"
+  | "wafer"
+  // 漢堡
+  | "patty"
+  | "egg"
+  | "lettuce"
+  | "cheeseSlice"
+  | "pickle"
+  | "bacon"
+  | "ketchup"
+  | "mustard";
 
 export type ToppingSound = "pop" | "bubble" | "sand";
 
@@ -95,6 +113,19 @@ export const TOPPINGS: Record<ToppingId, Topping> = {
   ham: t("ham", "火腿"),
   basil: t("basil", "九層塔"),
   onion: t("onion", "洋蔥"),
+  scoopVanilla: t("scoopVanilla", "香草冰淇淋", { spin: false, sound: "bubble" }),
+  scoopStrawberry: t("scoopStrawberry", "草莓冰淇淋", { spin: false, sound: "bubble" }),
+  scoopChoco: t("scoopChoco", "巧克力冰淇淋", { spin: false, sound: "bubble" }),
+  scoopMint: t("scoopMint", "薄荷冰淇淋", { spin: false, sound: "bubble" }),
+  wafer: t("wafer", "威化餅"),
+  patty: t("patty", "漢堡肉", { layer: 0 }),
+  egg: t("egg", "荷包蛋"),
+  lettuce: t("lettuce", "生菜", { layer: 0 }),
+  cheeseSlice: t("cheeseSlice", "起司片"),
+  pickle: t("pickle", "小黃瓜"),
+  bacon: t("bacon", "培根"),
+  ketchup: t("ketchup", "番茄醬", { layer: 0, sound: "bubble" }),
+  mustard: t("mustard", "黃芥末", { layer: 0, sound: "bubble" }),
 };
 
 /** 料理表面：配料只能放在這個橢圓裡 */
@@ -105,7 +136,7 @@ export interface Region {
   ry: number;
 }
 
-export type DishId = "pancake" | "cake" | "pizza";
+export type DishId = "pancake" | "cake" | "pizza" | "sundae" | "burger";
 
 export interface Dish {
   id: DishId;
@@ -145,7 +176,31 @@ export const DISHES: Dish[] = [
     right: ["corn", "olive", "tomato", "shrimp"],
     bottom: ["cheese", "ham", "basil", "onion"],
   },
+  {
+    id: "sundae",
+    title: "冰淇淋聖代",
+    color: "#BA68C8",
+    region: { cx: 100, cy: 80, rx: 56, ry: 26 },
+    left: ["scoopVanilla", "scoopStrawberry", "scoopChoco", "scoopMint"],
+    right: ["cherry", "wafer", "banana", "blueberry"],
+    bottom: ["chocSauce", "honey", "sprinkles", "cream"],
+  },
+  {
+    id: "burger",
+    title: "漢堡",
+    color: "#8D6E63",
+    region: { cx: 100, cy: 110, rx: 64, ry: 24 },
+    left: ["patty", "egg", "lettuce", "cheeseSlice"],
+    right: ["tomato", "onion", "pickle", "bacon"],
+    bottom: ["ketchup", "mustard", "ham", "mushroom"],
+  },
 ];
+
+export function getDish(id: DishId): Dish {
+  const d = DISHES.find((x) => x.id === id);
+  if (!d) throw new Error(`沒有這道料理：${id}`);
+  return d;
+}
 
 export interface Placed {
   /** 流水號，當 React key */
@@ -208,3 +263,153 @@ export const HAPPY_BIRTHDAY = {
     "G4:0.75 G4:0.25 | A4 G4 C5 | B4:2 G4:0.75 G4:0.25 | A4 G4 D5 | C5:2 G4:0.75 G4:0.25 | " +
     "G5 E5 C5 | B4 A4 F5:0.75 F5:0.25 | E5 C5 D5 | C5:3",
 };
+
+// ---------- 客人點餐 ----------
+
+export type CustomerId = "bear" | "rabbit" | "cat" | "pig";
+
+export const CUSTOMERS: { id: CustomerId; name: string }[] = [
+  { id: "bear", name: "小熊" },
+  { id: "rabbit", name: "小兔" },
+  { id: "cat", name: "小貓" },
+  { id: "pig", name: "小豬" },
+];
+
+export interface Order {
+  customer: CustomerId;
+  dish: DishId;
+  /** 想要的配料（不會有蠟燭） */
+  want: ToppingId[];
+}
+
+/** 前 4 位客人只點 2 樣配料，之後點 3 樣 */
+export function wantCount(served: number): number {
+  return served < 4 ? 2 : 3;
+}
+
+function pickFrom<T>(state: { seed: number }, arr: readonly T[]): T {
+  return arr[Math.floor(rand(state) * arr.length)];
+}
+
+/** 出一張點菜單：換一位客人、換一道料理，想要的配料不重複 */
+export function makeOrder(state: { seed: number }, served: number, prev?: Order | null): Order {
+  let customer = pickFrom(state, CUSTOMERS).id;
+  for (let i = 0; i < 8 && prev && customer === prev.customer; i++) customer = pickFrom(state, CUSTOMERS).id;
+  let dish = pickFrom(state, DISHES);
+  for (let i = 0; i < 8 && prev && dish.id === prev.dish; i++) dish = pickFrom(state, DISHES);
+  const pool = [...dish.left, ...dish.right, ...dish.bottom].filter((id, i, all) => !TOPPINGS[id].candle && all.indexOf(id) === i);
+  const want: ToppingId[] = [];
+  const n = Math.min(wantCount(served), pool.length);
+  while (want.length < n) {
+    const id = pickFrom(state, pool);
+    if (!want.includes(id)) want.push(id);
+  }
+  return { customer, dish: dish.id, want };
+}
+
+/** 料理上已經有哪些想要的配料、還缺哪些 */
+export function orderStatus(order: Order, items: Placed[]): { have: ToppingId[]; missing: ToppingId[]; complete: boolean } {
+  const on = new Set(items.map((p) => p.topping));
+  const have = order.want.filter((id) => on.has(id));
+  const missing = order.want.filter((id) => !on.has(id));
+  return { have, missing, complete: missing.length === 0 };
+}
+
+function joinNames(ids: ToppingId[]): string {
+  const names = ids.map((id) => TOPPINGS[id].name);
+  if (names.length <= 1) return names.join("");
+  return `${names.slice(0, -1).join("、")}和${names[names.length - 1]}`;
+}
+
+/** 客人點菜時說的話 */
+export function orderText(order: Order): string {
+  return `我想要${getDish(order.dish).title}，上面要有${joinNames(order.want)}！`;
+}
+
+/** 客人拿到料理時說的話：做對很開心，少了也不會生氣 */
+export function thanksText(order: Order, items: Placed[]): string {
+  const { complete, missing } = orderStatus(order, items);
+  return complete ? "哇！就是我想要的！謝謝你，好好吃！" : `謝謝你！好好吃！下次可以加${joinNames(missing)}喔！`;
+}
+
+// ---------- 存檔：點餐紀錄與作品收藏 ----------
+
+export const STATS_KEY = "tinytap-kitchen-stats";
+export const GALLERY_KEY = "tinytap-kitchen-gallery";
+/** 作品最多留幾個（新的在前面） */
+export const GALLERY_MAX = 24;
+
+export interface KitchenStats {
+  /** 送了幾份餐 */
+  served: number;
+  /** 其中完全照點的做 */
+  perfect: number;
+}
+
+export function emptyStats(): KitchenStats {
+  return { served: 0, perfect: 0 };
+}
+
+const isCount = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
+
+export function parseStats(raw: unknown): KitchenStats {
+  const out = emptyStats();
+  if (typeof raw !== "object" || raw === null) return out;
+  const r = raw as Record<string, unknown>;
+  if (isCount(r.served)) out.served = Math.floor(r.served);
+  if (isCount(r.perfect)) out.perfect = Math.min(out.served, Math.floor(r.perfect));
+  return out;
+}
+
+export function recordServe(s: KitchenStats, perfect: boolean): KitchenStats {
+  return { served: s.served + 1, perfect: s.perfect + (perfect ? 1 : 0) };
+}
+
+/** 收藏的作品：配料存成 [配料, x, y, 角度, 大小]，省空間 */
+export interface Creation {
+  id: number;
+  dish: DishId;
+  items: [ToppingId, number, number, number, number][];
+}
+
+const r1 = (v: number) => Math.round(v * 10) / 10;
+
+export function toCreation(id: number, dish: DishId, items: Placed[]): Creation {
+  return { id, dish, items: items.map((p) => [p.topping, r1(p.x), r1(p.y), Math.round(p.rot), Math.round(p.scale * 100) / 100]) };
+}
+
+export function creationItems(c: Creation): Placed[] {
+  return c.items.map(([topping, x, y, rot, scale], i) => ({ key: i + 1, topping, x, y, rot, scale }));
+}
+
+/** 新作品放最前面，超過上限把最舊的拿掉 */
+export function addCreation(list: Creation[], c: Creation): Creation[] {
+  return [c, ...list.filter((x) => x.id !== c.id)].slice(0, GALLERY_MAX);
+}
+
+export function removeCreation(list: Creation[], id: number): Creation[] {
+  return list.filter((c) => c.id !== id);
+}
+
+/** 讀 localStorage 的作品；壞掉的作品或配料直接略過 */
+export function parseGallery(raw: unknown): Creation[] {
+  if (!Array.isArray(raw)) return [];
+  const out: Creation[] = [];
+  for (const c of raw) {
+    if (typeof c !== "object" || c === null) continue;
+    const { id, dish, items } = c as Record<string, unknown>;
+    if (!isCount(id) || !DISHES.some((d) => d.id === dish) || !Array.isArray(items)) continue;
+    const ok = items.filter(
+      (it): it is Creation["items"][number] =>
+        Array.isArray(it) &&
+        it.length === 5 &&
+        typeof it[0] === "string" &&
+        it[0] in TOPPINGS &&
+        it.slice(1).every((v) => typeof v === "number" && Number.isFinite(v))
+    );
+    if (ok.length === 0) continue;
+    out.push({ id, dish: dish as DishId, items: ok.slice(0, MAX_ITEMS) });
+    if (out.length >= GALLERY_MAX) break;
+  }
+  return out;
+}

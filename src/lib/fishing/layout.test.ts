@@ -69,3 +69,13 @@ test("連續格子在草地上，不會蓋到池塘（點池塘丟竿不受影�
     assert.ok(l.streak.x - 40 >= 0 && l.streak.x + 40 <= w, `${w}×${h} 左右`);
   }
 });
+
+test("手機橫放：水桶（含右上角的數字）和餌盒不會疊在一起", () => {
+  for (const [w, h] of [[568, 320], [667, 375], [760, 360], [844, 390], [932, 430]]) {
+    const l = computeLayout(w, h);
+    // 水桶按鈕的圖在 bucket.x + 10 置中、約 80px 寬，數字再往右凸 8px；餌盒是 64px 的方塊
+    const bucketRight = l.bucket.x + 10 + 40 + 8;
+    assert.ok(l.bait.x - 32 >= bucketRight + 2, `${w}×${h}`);
+    assert.ok(l.bait.x + 32 <= w - 4, `${w}×${h} 餌盒在畫面裡`);
+  }
+});

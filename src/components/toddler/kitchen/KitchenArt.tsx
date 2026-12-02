@@ -37,7 +37,28 @@ const SAUCE_COLORS: Partial<Record<ToppingId, string>> = {
   syrup: "#C67C1E",
   chocSauce: "#5D4037",
   honey: "#FFB300",
+  ketchup: "#E53935",
+  mustard: "#FBC02D",
 };
+
+const SCOOP_COLORS: Partial<Record<ToppingId, [string, string]>> = {
+  scoopVanilla: ["#FFF3D6", "#F3DDAA"],
+  scoopStrawberry: ["#F8A5C2", "#EC7FA6"],
+  scoopChoco: ["#8D6E63", "#6D4C41"],
+  scoopMint: ["#A5E3CF", "#7ACBB2"],
+};
+
+/** 一球冰淇淋：下緣有一圈波浪 */
+function Scoop({ fill, shade }: { fill: string; shade: string }) {
+  return (
+    <g>
+      <ellipse cx={0} cy={9} rx={12} ry={3.5} fill="#000" opacity={0.1} />
+      <path d="M-13 3 C-14 -10 -6 -14 0 -14 C6 -14 14 -10 13 3 Q10 7 7 4 Q4 8 0 5 Q-4 8 -7 4 Q-10 7 -13 3Z" fill={fill} />
+      <path d="M-13 3 Q-10 7 -7 4 Q-4 8 0 5 Q4 8 7 4 Q10 7 13 3 Q13 6 10 8 Q7 10 4 8 Q0 11 -4 8 Q-7 10 -10 8 Q-13 6 -13 3Z" fill={shade} />
+      <ellipse cx={-5} cy={-7} rx={3.5} ry={2.2} fill="#fff" opacity={0.55} transform="rotate(-25 -5 -7)" />
+    </g>
+  );
+}
 
 /** 淋在料理上的醬：一小灘加來回淋的線 */
 function Drizzle({ color }: { color: string }) {
@@ -239,6 +260,8 @@ export function ToppingArt({ id, lit = false }: { id: ToppingId; lit?: boolean }
       );
     case "syrup":
     case "chocSauce":
+    case "ketchup":
+    case "mustard":
     case "honey":
       return <Drizzle color={SAUCE_COLORS[id]!} />;
     case "cherry":
@@ -413,6 +436,87 @@ export function ToppingArt({ id, lit = false }: { id: ToppingId; lit?: boolean }
         <g>
           <ellipse rx={7.5} ry={5.5} fill="none" stroke="#BA68C8" strokeWidth={2} />
           <ellipse rx={4.2} ry={2.8} fill="none" stroke="#E1BEE7" strokeWidth={1.6} />
+        </g>
+      );
+    case "scoopVanilla":
+    case "scoopStrawberry":
+    case "scoopChoco":
+    case "scoopMint": {
+      const [fill, shade] = SCOOP_COLORS[id] ?? ["#fff", "#eee"];
+      return <Scoop fill={fill} shade={shade} />;
+    }
+    case "wafer":
+      return (
+        <g>
+          <rect x={-11} y={-3.5} width={22} height={7} rx={1.5} fill="#E9B872" stroke="#C98F45" strokeWidth={0.8} />
+          {[-6, -1, 4].map((x) => (
+            <line key={x} x1={x} y1={-3.5} x2={x + 2} y2={3.5} stroke="#C98F45" strokeWidth={0.7} />
+          ))}
+          <line x1={-11} y1={0} x2={11} y2={0} stroke="#C98F45" strokeWidth={0.7} />
+        </g>
+      );
+    case "patty":
+      return (
+        <g>
+          <ellipse rx={14} ry={10} fill="#5D4037" />
+          <ellipse rx={12.5} ry={8.5} fill="#795548" />
+          {[-6, 0, 6].map((x) => (
+            <path key={x} d={`M${x - 3} -5 L${x + 3} 5`} stroke="#4E342E" strokeWidth={1.6} strokeLinecap="round" />
+          ))}
+          <ellipse cx={-5} cy={-4} rx={3} ry={1.4} fill="#fff" opacity={0.18} />
+        </g>
+      );
+    case "egg":
+      return (
+        <g>
+          <path d="M-11 1 C-12 -7 -4 -10 1 -9 C8 -10 12 -5 11 1 C12 8 4 11 -1 9 C-7 11 -11 7 -11 1Z" fill="#FFFFFF" stroke="#ECEFF1" strokeWidth={0.8} />
+          <circle cx={0} cy={0} r={4.6} fill="#FFB300" />
+          <circle cx={-1.4} cy={-1.4} r={1.4} fill="#fff" opacity={0.6} />
+        </g>
+      );
+    case "lettuce":
+      return (
+        <g>
+          <path
+            d="M-13 0 Q-14 -6 -9 -7 Q-8 -12 -2 -10 Q2 -14 6 -9 Q12 -10 12 -4 Q16 0 12 4 Q13 10 6 9 Q2 13 -3 9 Q-9 11 -10 5 Q-15 4 -13 0Z"
+            fill="#9CCC65"
+            stroke="#7CB342"
+            strokeWidth={1.2}
+          />
+          <path d="M-8 2 Q0 -2 9 1 M-2 -6 Q0 0 2 7" stroke="#C5E1A5" strokeWidth={1.1} fill="none" strokeLinecap="round" />
+        </g>
+      );
+    case "cheeseSlice":
+      return (
+        <g>
+          <path d="M-10 -10 L10 -10 L10 6 Q10 11 6 9 Q2 13 -2 9 L-10 9Z" fill="#FFCA28" stroke="#FFB300" strokeWidth={1} />
+          <circle cx={-4} cy={-4} r={2} fill="#FFB300" />
+          <circle cx={4} cy={1} r={1.6} fill="#FFB300" />
+          <circle cx={-3} cy={4} r={1.2} fill="#FFB300" />
+        </g>
+      );
+    case "pickle":
+      return (
+        <g>
+          <circle r={6.5} fill="#558B2F" />
+          <circle r={5} fill="#9CCC65" />
+          {[0, 1, 2, 3, 4].map((i) => (
+            <ellipse
+              key={i}
+              cx={Math.cos((i * Math.PI * 2) / 5) * 2.6}
+              cy={Math.sin((i * Math.PI * 2) / 5) * 2.6}
+              rx={0.9}
+              ry={0.6}
+              fill="#F1F8E9"
+            />
+          ))}
+        </g>
+      );
+    case "bacon":
+      return (
+        <g>
+          <path d="M-13 -3 Q-8 -8 -3 -3 T7 -3 T13 -4 L13 3 Q8 -1 3 3 T-7 3 T-13 4Z" fill="#D84315" />
+          <path d="M-12 0 Q-8 -4 -3 0 T7 0 T12 -1" stroke="#FFCCBC" strokeWidth={1.6} fill="none" strokeLinecap="round" />
         </g>
       );
     default:

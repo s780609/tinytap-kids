@@ -554,7 +554,7 @@ export default function CountingGame() {
       </main>
 
       {play.done && (
-        <div className="absolute inset-x-0 top-[22%] z-20 flex justify-center pointer-events-none">
+        <div className="absolute inset-x-0 top-[22%] landscape:top-[46%] z-20 flex justify-center pointer-events-none">
           <span className="px-5 py-2 rounded-full bg-white/90 text-2xl font-black text-[#66BB6A] shadow-lg animate-celebrate">答對了！好棒！</span>
         </div>
       )}

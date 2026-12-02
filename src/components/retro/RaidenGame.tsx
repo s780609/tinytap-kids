@@ -7,8 +7,8 @@ import { H, W } from "@/lib/raiden/constants";
 import type { Difficulty, MissileKind, WeaponKind } from "@/lib/raiden/constants";
 import { DIFFICULTIES } from "@/lib/raiden/difficulty";
 import { STAGES } from "@/lib/raiden/stages";
-import { carryOver, consumeTicks, createStage, startCarry, step } from "@/lib/raiden/sim";
-import type { Carry, GameEvent, GameState } from "@/lib/raiden/sim";
+import { MEDAL_VALUES, carryOver, consumeTicks, createStage, loopMul, nextLoopCarry, startCarry, step } from "@/lib/raiden/sim";
+import type { Carry, GameEvent, GameState, StageBonus } from "@/lib/raiden/sim";
 import { mergeHiScore, mergeProgress, parseHiScores, parseProgress, type DiffMap } from "@/lib/tank/score";
 import { mergeAxis } from "@/lib/raiden/stick";
 import { drawGame } from "./raidenRender";
@@ -56,9 +56,51 @@ const PROGRESS_FALLBACK: DiffMap = { classic: 1, easy: 1 };
 const hiStore = makeStore("tinytap-raiden-hi", parseHiScores, HI_FALLBACK);
 const progressStore = makeStore("tinytap-raiden-progress", parseProgress, PROGRESS_FALLBACK);
 
+// ---------- 小段旋律（原創，Web Audio 合成） ----------
+
+/** [頻率, 從現在起幾秒, 長度] */
+function playNotes(notes: [number, number, number][]) {
+  const ctx = audioManager.context;
+  if (!ctx || ctx.state !== "running") return;
+  const bus = audioManager.createMusicBus();
+  if (!bus) return;
+  const t = ctx.currentTime;
+  let end = 0;
+  for (const [f, at, dur] of notes) {
+    audioManager.scheduleNote(bus, f, t + at, dur);
+    end = Math.max(end, at + dur);
+  }
+  setTimeout(() => bus.disconnect(), (end + 0.3) * 1000);
+}
+
+/** 勳章連鎖越長音越高（五聲音階往上爬） */
+const MEDAL_SCALE = [523, 587, 659, 784, 880, 1047, 1175];
+const medalTone = (chain: number) => {
+  const f = MEDAL_SCALE[Math.min(MEDAL_SCALE.length - 1, chain)];
+  playNotes([
+    [f, 0, 0.07],
+    [f * 2, 0.06, 0.1],
+  ]);
+};
+const medalLostTone = () =>
+  playNotes([
+    [659, 0, 0.09],
+    [440, 0.09, 0.16],
+  ]);
+const midDownTone = () =>
+  playNotes([
+    [784, 0, 0.09],
+    [1047, 0.09, 0.09],
+    [1319, 0.18, 0.09],
+    [1568, 0.27, 0.24],
+  ]);
+
 // ---------- 常數 ----------
 
 type Screen = "select" | "intro" | "play" | "tally" | "over" | "ending";
+
+const LOOP_NAMES = ["", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
+const loopName = (n: number) => LOOP_NAMES[n] ?? String(n);
 
 const DIFF_INFO: Record<Difficulty, { label: string; emoji: string; desc: string }> = {
   classic: { label: "經典", emoji: "🎖️", desc: "3 條命・死掉武器退回 1 級、飛彈消失，跟以前一樣硬" },
@@ -78,7 +120,7 @@ const KEY_Y: Record<string, number> = { ArrowUp: -1, KeyW: -1, ArrowDown: 1, Key
 const BOMB_KEYS = new Set(["KeyX", "KeyK", "KeyB", "Space"]);
 
 const INTRO_MS = 1800;
-const TALLY_AUTO_MS = 5000;
+const TALLY_AUTO_MS = 6500;
 const HUD_H = 56;
 /** 直拿時地圖下面留給搖桿與炸彈鈕的空間 */
 const BOTTOM_PORTRAIT = 136;
@@ -95,20 +137,36 @@ interface Hud {
   weapon: { kind: WeaponKind; level: number };
   missile: { kind: MissileKind; level: number } | null;
   warn: boolean;
+  loop: number;
+  /** 下一個勳章值多少分 */
+  medal: number;
 }
-const EMPTY_HUD: Hud = { stage: 1, score: 0, lives: 0, bombs: 0, weapon: { kind: "vulcan", level: 1 }, missile: null, warn: false };
+const EMPTY_HUD: Hud = {
+  stage: 1,
+  score: 0,
+  lives: 0,
+  bombs: 0,
+  weapon: { kind: "vulcan", level: 1 },
+  missile: null,
+  warn: false,
+  loop: 1,
+  medal: MEDAL_VALUES[0],
+};
 
 interface TallyInfo {
   stage: number;
+  loop: number;
   name: string;
   score: number;
   medals: number;
+  bonus: StageBonus | null;
   last: boolean;
 }
 
 interface EndInfo {
   diff: Difficulty;
   stage: number;
+  loop: number;
   score: number;
   newRecord: boolean;
 }
@@ -124,6 +182,7 @@ export default function RaidenGame() {
   const [runDiff, setRunDiff] = useState<Difficulty>("classic");
   const [pickStage, setPickStage] = useState(1);
   const [introStage, setIntroStage] = useState(1);
+  const [introLoop, setIntroLoop] = useState(1);
   const [hud, setHud] = useState<Hud>(EMPTY_HUD);
   const [tallyInfo, setTallyInfo] = useState<TallyInfo | null>(null);
   const [endInfo, setEndInfo] = useState<EndInfo | null>(null);
@@ -212,8 +271,22 @@ export default function RaidenGame() {
       weapon: g.weapon,
       missile: g.missile,
       warn: g.warnTicks > 0,
+      loop: g.loop,
+      medal: MEDAL_VALUES[g.medalChain] * loopMul(g),
     };
-    const key = [next.stage, next.score, next.lives, next.bombs, next.weapon.kind, next.weapon.level, next.missile?.kind, next.missile?.level, next.warn].join("|");
+    const key = [
+      next.stage,
+      next.score,
+      next.lives,
+      next.bombs,
+      next.weapon.kind,
+      next.weapon.level,
+      next.missile?.kind,
+      next.missile?.level,
+      next.warn,
+      next.loop,
+      next.medal,
+    ].join("|");
     if (key === hudKeyRef.current) return;
     hudKeyRef.current = key;
     setHud({ ...next, weapon: { ...next.weapon }, missile: next.missile ? { ...next.missile } : null });
@@ -237,6 +310,7 @@ export default function RaidenGame() {
       pushHud(g);
       progressStore.save(mergeProgress(progressStore.get(), diff, index + 1));
       setIntroStage(index + 1);
+      setIntroLoop(g.loop);
       setRunDiff(diff);
       setPause(false);
       goScreen("intro");
@@ -276,7 +350,7 @@ export default function RaidenGame() {
     const diff = g.cfg.id;
     if (g.stage >= STAGES.length) {
       const newRecord = recordScore(diff, g.score);
-      setEndInfo({ diff, stage: g.stage, score: g.score, newRecord });
+      setEndInfo({ diff, stage: g.stage, loop: g.loop, score: g.score, newRecord });
       goScreen("ending");
       audioManager.chipJingle("stageClear");
       return;
@@ -284,9 +358,25 @@ export default function RaidenGame() {
     beginStage(diff, g.stage, carryOver(g), g.seed);
   }, [clearTimers, recordScore, goScreen, beginStage]);
 
+  /** 全部過關後挑戰下一輪：分數、命、武器都帶著走 */
+  const nextLoop = () => {
+    const g = gameRef.current;
+    if (!g) return;
+    audioManager.pop();
+    beginStage(g.cfg.id, 0, nextLoopCarry(g), g.seed + 1);
+  };
+
   const onCleared = useCallback(
     (g: GameState) => {
-      setTallyInfo({ stage: g.stage, name: g.def.name, score: g.score, medals: g.medals, last: g.stage >= STAGES.length });
+      setTallyInfo({
+        stage: g.stage,
+        loop: g.loop,
+        name: g.def.name,
+        score: g.score,
+        medals: g.medals,
+        bonus: g.bonus,
+        last: g.stage >= STAGES.length,
+      });
       goScreen("tally");
       audioManager.chipJingle("stageClear");
       later(nextFromTally, TALLY_AUTO_MS);
@@ -298,7 +388,7 @@ export default function RaidenGame() {
     (g: GameState) => {
       const diff = g.cfg.id;
       const newRecord = recordScore(diff, g.score);
-      setEndInfo({ diff, stage: g.stage, score: g.score, newRecord });
+      setEndInfo({ diff, stage: g.stage, loop: g.loop, score: g.score, newRecord });
       goScreen("over");
     },
     [recordScore, goScreen]
@@ -311,6 +401,11 @@ export default function RaidenGame() {
     if (next) audioManager.chip("pause");
     else void audioManager.resume();
   }, [setPause]);
+
+  // DEBUG-TEMP
+  useEffect(() => {
+    (window as unknown as { __debug: unknown }).__debug = gameRef;
+  }, []);
 
   // ---------- 主迴圈、尺寸、鍵盤、背景暫停 ----------
   useEffect(() => {
@@ -349,8 +444,19 @@ export default function RaidenGame() {
           else playSound("boomS", () => audioManager.chip("boomS"));
           break;
         case "item":
-          if (ev.kind === "medal") playSound("medal", () => audioManager.chip("medal"));
-          else playSound("item", () => audioManager.chip("powerGet"));
+          if (ev.kind === "medal") {
+            playSound("medal", () => {
+              audioManager.chip("medal");
+              medalTone(ev.chain ?? 0);
+            });
+          } else playSound("item", () => audioManager.chip("powerGet"));
+          break;
+        case "medalLost":
+          playSound("medalLost", medalLostTone);
+          break;
+        case "midDown":
+          audioManager.chip("boomL");
+          midDownTone();
           break;
         case "bomb":
           audioManager.chip("bombBlast");
@@ -503,22 +609,28 @@ export default function RaidenGame() {
           {inGame && (
             <>
               <div className="flex w-full max-w-md items-baseline justify-between gap-2 text-sm leading-none">
-                <span className="whitespace-nowrap">第 {hud.stage} 關</span>
-                <span className="whitespace-nowrap tabular-nums">分數 {hud.score}</span>
+                <span className="whitespace-nowrap">{hud.loop > 1 ? `第 ${hud.loop}-${hud.stage} 關` : `第 ${hud.stage} 關`}</span>
+                <span className="whitespace-nowrap tabular-nums" aria-label={`分數 ${hud.score}`}>
+                  {hud.score < 1000000 && "分數 "}
+                  {hud.score}
+                </span>
                 <span className="whitespace-nowrap tabular-nums text-[#FFE082]">最高 {hudHi}</span>
               </div>
               <div className="flex w-full max-w-md items-center justify-between gap-2 text-xs leading-none">
                 <span className="whitespace-nowrap" aria-label={`${hud.lives} 條命`}>
-                  ✈️ × {hud.lives}
+                  ✈️×{hud.lives}
                 </span>
                 <span className="whitespace-nowrap" aria-label={`${hud.bombs} 顆炸彈`}>
-                  💣 × {hud.bombs}
+                  💣×{hud.bombs}
                 </span>
                 <span className="whitespace-nowrap" style={{ color: WEAPON_INFO[hud.weapon.kind].color }}>
-                  ● {WEAPON_INFO[hud.weapon.kind].label} {hud.weapon.level}
+                  ●{WEAPON_INFO[hud.weapon.kind].label}{hud.weapon.level}
                 </span>
                 <span className="whitespace-nowrap text-white/70">
-                  {hud.missile ? `🚀 ${MISSILE_INFO[hud.missile.kind]} ${hud.missile.level}` : "🚀 —"}
+                  {hud.missile ? `🚀${MISSILE_INFO[hud.missile.kind]}${hud.missile.level}` : "🚀—"}
+                </span>
+                <span className="whitespace-nowrap tabular-nums text-[#FFD54F]" aria-label={`下一個勳章 ${hud.medal} 分`}>
+                  🪙{hud.medal}
                 </span>
               </div>
             </>
@@ -604,7 +716,7 @@ export default function RaidenGame() {
             <h1 className="pl-16 text-3xl font-black tracking-wider text-[#FF5252] drop-shadow-[0_3px_0_#5a0000]">
               ✈️ 復古雷電
             </h1>
-            <p className="mt-1 pl-16 text-sm font-bold text-white/60">駕駛戰機突破三道防線，打倒大魔王！</p>
+            <p className="mt-1 pl-16 text-sm font-bold text-white/60">駕駛戰機突破五道防線，打倒大魔王！</p>
 
             <div className="mt-6 grid gap-3 sm:grid-cols-2">
               {(Object.keys(DIFF_INFO) as Difficulty[]).map((d) => {
@@ -673,7 +785,13 @@ export default function RaidenGame() {
                 <span className="text-[#AB47BC]">●</span> 會變色的武器球：紅＝散彈、藍＝雷射、紫＝電漿（自動追著敵人打），同色升級、最多 8 級
               </div>
               <div>🟩 🟨 飛彈：綠＝追蹤飛彈、黃＝核子飛彈，最多 4 級</div>
-              <div>🟠 炸彈：全畫面爆炸、消掉敵人子彈・🪙 勳章 500 分</div>
+              <div>🟠 炸彈：全畫面爆炸、消掉敵人子彈</div>
+              <div>🪙 勳章：連續撿越來越值錢（500 → 最高 5000 分），漏接一個就從 500 重來</div>
+              <div className="mt-2 font-black text-white">敵人</div>
+              <div>每關中段有小魔王（上方橘色血條），太久沒打倒會飛走；打倒會灑出一把勳章</div>
+              <div>黃色俯衝機會先瞄準（紅色虛線）再衝過來；青色子彈會先停一下再朝你飛來；紅色水雷在經典模式打爆會炸出一圈子彈</div>
+              <div className="mt-2 font-black text-white">計分</div>
+              <div>過關時依沒死過、剩下的炸彈、擊破率加獎勵分；五關全破可以帶著裝備挑戰更難的第二輪（分數加倍）</div>
             </div>
           </div>
         </div>
@@ -682,6 +800,7 @@ export default function RaidenGame() {
       {/* 第 N 關 */}
       {screen === "intro" && (
         <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#101418]">
+          {introLoop > 1 && <div className="mb-2 text-2xl font-black tracking-widest text-[#FFD54F]">第{loopName(introLoop)}輪</div>}
           <div className="text-5xl font-black tracking-widest text-[#FF5252] animate-bounce-in">第 {introStage} 關</div>
           <div className="mt-3 text-xl font-black text-white/80">{STAGES[introStage - 1]?.name}</div>
         </div>
@@ -713,9 +832,41 @@ export default function RaidenGame() {
         <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/80 p-4">
           <div className="w-full max-w-sm text-center font-black">
             <div className="text-3xl text-[#FFD54F] animate-bounce-in">第 {tallyInfo.stage} 關 完成！</div>
-            <div className="mt-1 text-white/70">{tallyInfo.name}</div>
-            <div className="mt-5 text-lg">🪙 勳章 × {tallyInfo.medals}</div>
-            <div className="mt-1 text-3xl text-[#FFE082] tabular-nums">總分 {tallyInfo.score}</div>
+            <div className="mt-1 text-white/70">
+              {tallyInfo.loop > 1 && `第${loopName(tallyInfo.loop)}輪・`}
+              {tallyInfo.name}
+            </div>
+            <div className="mt-4 text-lg">🪙 勳章 × {tallyInfo.medals}</div>
+            {tallyInfo.bonus && (
+              <div className="mx-auto mt-3 w-full max-w-[17rem] space-y-1 rounded-2xl bg-white/10 p-3 text-base tabular-nums">
+                {(
+                  [
+                    ["沒死過", tallyInfo.bonus.noMiss > 0 ? "✓" : "✗", tallyInfo.bonus.noMiss],
+                    ["剩下的炸彈", "", tallyInfo.bonus.bombs],
+                    ["擊破率", `${tallyInfo.bonus.ratePct}%`, tallyInfo.bonus.rate],
+                  ] as const
+                ).map(([label, note, pts], i) => (
+                  <div
+                    key={label}
+                    className="flex justify-between gap-2 animate-bounce-in"
+                    style={{ animationDelay: `${0.3 + i * 0.35}s`, animationFillMode: "both" }}
+                  >
+                    <span className="text-white/80">
+                      {label} <span className="text-white/60">{note}</span>
+                    </span>
+                    <span className={pts > 0 ? "text-[#FFE082]" : "text-white/40"}>+{pts}</span>
+                  </div>
+                ))}
+                <div
+                  className="flex justify-between gap-2 border-t border-white/20 pt-1 text-lg text-[#FFD54F] animate-bounce-in"
+                  style={{ animationDelay: "1.4s", animationFillMode: "both" }}
+                >
+                  <span>過關獎勵</span>
+                  <span>+{tallyInfo.bonus.total}</span>
+                </div>
+              </div>
+            )}
+            <div className="mt-3 text-3xl text-[#FFE082] tabular-nums">總分 {tallyInfo.score}</div>
             <button
               type="button"
               onClick={nextFromTally}
@@ -733,7 +884,7 @@ export default function RaidenGame() {
           <div className="w-full max-w-sm text-center font-black">
             <div className="tank-rise text-5xl tracking-widest text-[#E53935] drop-shadow-[0_3px_0_#4a0000]">遊戲結束</div>
             <div className="mt-4 text-lg text-white/70">
-              {DIFF_INFO[endInfo.diff].label}模式・第 {endInfo.stage} 關
+              {DIFF_INFO[endInfo.diff].label}模式・{endInfo.loop > 1 && `第${loopName(endInfo.loop)}輪 `}第 {endInfo.stage} 關
             </div>
             <div className="text-4xl tabular-nums">{endInfo.score} 分</div>
             {endInfo.newRecord && <div className="mt-1 text-xl text-[#FFD54F]">新紀錄！🏆</div>}
@@ -766,17 +917,27 @@ export default function RaidenGame() {
           <div className="w-full max-w-sm text-center font-black">
             <div className="text-6xl">✈️🏆</div>
             <div className="mt-3 text-4xl tracking-widest text-[#FFD54F] animate-bounce-in">全部過關！</div>
-            <div className="mt-2 text-white/70">{DIFF_INFO[endInfo.diff].label}模式 三道防線全部突破</div>
+            <div className="mt-2 text-white/70">
+              {DIFF_INFO[endInfo.diff].label}模式 {endInfo.loop > 1 && `第${loopName(endInfo.loop)}輪 `}五道防線全部突破
+            </div>
             <div className="mt-4 text-4xl tabular-nums">{endInfo.score} 分</div>
             <div className="text-base text-[#FFE082] tabular-nums">最高分 {hi[endInfo.diff]}</div>
             {endInfo.newRecord && <div className="mt-1 text-xl text-[#FFD54F]">新紀錄！</div>}
             <div className="mt-6 flex flex-col gap-3">
               <button
                 type="button"
-                onClick={() => void startGame(endInfo.diff, 1)}
+                onClick={nextLoop}
                 className="rounded-2xl bg-[#D32F2F] py-3 text-xl active:scale-95 transition-transform"
               >
-                🔁 再玩一次
+                挑戰第{loopName(endInfo.loop + 1)}輪 ▶
+                <span className="block text-sm text-white/80">帶著分數與裝備・敵人更兇・分數加倍</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void startGame(endInfo.diff, 1)}
+                className="rounded-2xl bg-[#455A64] py-3 text-xl active:scale-95 transition-transform"
+              >
+                🔁 從第 1 關重新開始
               </button>
               <button type="button" onClick={toMenu} className="rounded-2xl bg-white/15 py-3 text-lg active:scale-95 transition-transform">
                 回選單
