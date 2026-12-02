@@ -43,14 +43,7 @@ export function wipeAt(g: WipeGrid, x: number, y: number, radius: number): numbe
 }
 
 /** 沿著兩點之間每隔半個半徑擦一次，手指滑很快也不會漏 */
-export function wipeLine(
-  g: WipeGrid,
-  x0: number,
-  y0: number,
-  x1: number,
-  y1: number,
-  radius: number
-): number {
+export function wipeLine(g: WipeGrid, x0: number, y0: number, x1: number, y1: number, radius: number): number {
   const dist = Math.hypot(x1 - x0, y1 - y0);
   const steps = Math.max(1, Math.ceil(dist / (radius / 2)));
   let added = 0;

@@ -463,7 +463,6 @@ export default function NightMarketPinballGame() {
     // 初始 state 已是新局的值，這裡只需要建立檯面
     initTable();
     handleResize();
-    (window as unknown as { __debug: unknown }).__debug = { tableRef, ballsRef }; // DEBUG-REMOVE
     const wrapper = wrapperRef.current;
     if (!wrapper) return;
     const ro = new ResizeObserver(() => handleResize());

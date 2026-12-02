@@ -627,7 +627,6 @@ function clampSpeed(b: Ball): void {
   }
 }
 
-
 /** 檯面上現在有幾顆彈珠（含還在蟲洞裡的） */
 export function ballCount(table: Table): number {
   return (table.ball ? 1 : 0) + table.extras.length;
