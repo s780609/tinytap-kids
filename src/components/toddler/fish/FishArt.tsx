@@ -43,11 +43,14 @@ function Sea({ water, top, sand = "#FFE082" }: { water: string; top: string; san
   );
 }
 
+/** 三角函數算出來的座標取到小數兩位：伺服器與瀏覽器的浮點數尾數不一樣，不取整會 hydration 對不上 */
+const f2 = (v: number) => Math.round(v * 100) / 100;
+
 function Starfish({ x, y, color = "#FF8A65" }: { x: number; y: number; color?: string }) {
   const pts = Array.from({ length: 10 }, (_, i) => {
     const r = i % 2 === 0 ? 11 : 5;
     const a = -Math.PI / 2 + (i * Math.PI) / 5;
-    return `${x + Math.cos(a) * r},${y + Math.sin(a) * r}`;
+    return `${f2(x + Math.cos(a) * r)},${f2(y + Math.sin(a) * r)}`;
   }).join(" ");
   return <polygon points={pts} fill={color} />;
 }
@@ -99,7 +102,7 @@ function Pufferfish() {
     const a = (i / 18) * Math.PI * 2;
     const c = Math.cos(a);
     const s = Math.sin(a);
-    return `${150 + c * 64 - s * 7},${150 + s * 64 + c * 7} ${150 + c * 84},${150 + s * 84} ${150 + c * 64 + s * 7},${150 + s * 64 - c * 7}`;
+    return `${f2(150 + c * 64 - s * 7)},${f2(150 + s * 64 + c * 7)} ${f2(150 + c * 84)},${f2(150 + s * 84)} ${f2(150 + c * 64 + s * 7)},${f2(150 + s * 64 - c * 7)}`;
   });
   return (
     <g>

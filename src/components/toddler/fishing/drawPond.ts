@@ -2,63 +2,30 @@
  * 釣魚池的 Canvas 繪圖：場景（草地、池塘、天氣）、特效、釣竿。
  */
 
-import { effectProgress, type Effect, type WeatherParticle } from "@/lib/fishing/effects";
+import { effectProgress, isUnderwater, type Effect, type WeatherParticle } from "@/lib/fishing/effects";
+import type { PondLayout, Rect } from "@/lib/fishing/layout";
 import type { Scene } from "@/lib/fishing/scenes";
+import { drawCatch } from "./CatchIcon";
 
-export interface Rect {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
+export type { Rect };
 
-export function drawEmoji(
-  ctx: CanvasRenderingContext2D,
-  emoji: string,
-  x: number,
-  y: number,
-  size: number,
-  flip: boolean,
-  glow?: string
-) {
-  ctx.save();
-  ctx.translate(x, y);
-  if (flip) ctx.scale(-1, 1);
-  if (glow) {
-    ctx.shadowColor = glow;
-    ctx.shadowBlur = 22;
-  }
-  ctx.fillStyle = "#000"; // 彩色 emoji 仍受 fillStyle 透明度影響，這裡重設為不透明
-  ctx.font = `${size}px serif`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(emoji, 0, 0);
-  ctx.restore();
-}
-
-/** 草地 + 池塘（水、波紋、石頭、水草、月亮倒影、薄冰），畫完後池塘仍是 clip 狀態，要呼叫 endPond */
-export function beginPond(
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  h: number,
-  pond: Rect,
-  hudHeight: number,
-  scene: Scene,
-  time: number
-) {
-  // 草地
+/**
+ * 不會動的背景：草地、草叢、池水的漸層、池底的石頭。
+ * 畫一次存在離屏 canvas 裡，換場景或畫面大小變了才重畫。
+ */
+export function paintBackdrop(ctx: CanvasRenderingContext2D, layout: PondLayout, scene: Scene) {
+  const { w, h, pond, grass } = layout;
   ctx.fillStyle = scene.grass;
   ctx.fillRect(0, 0, w, h);
   ctx.fillStyle = scene.grassDark;
   for (let i = 0; i < 14; i++) {
-    const gx = ((i * 137) % w) + 10;
-    const gy = h - hudHeight + 20 + ((i * 53) % (hudHeight - 40));
+    const gx = grass.x + ((i * 137) % grass.w) + 10;
+    const gy = grass.y + 20 + ((i * 53) % Math.max(1, grass.h - 40));
     ctx.beginPath();
     ctx.ellipse(gx, gy, 14, 5, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // 池塘
   ctx.save();
   ctx.beginPath();
   ctx.roundRect(pond.x, pond.y, pond.w, pond.h, 40);
@@ -68,11 +35,27 @@ export function beginPond(
   water.addColorStop(1, scene.waterBottom);
   ctx.fillStyle = water;
   ctx.fillRect(pond.x, pond.y, pond.w, pond.h);
+  ctx.fillStyle = "rgba(0,0,0,0.12)";
+  for (let i = 0; i < 6; i++) {
+    const sx = pond.x + 30 + ((i * 173) % (pond.w - 60));
+    ctx.beginPath();
+    ctx.ellipse(sx, pond.y + pond.h - 10, 22, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** 池塘裡會動的東西（月亮倒影、波紋、水草）；畫完後池塘仍是 clip 狀態，要呼叫 endWater */
+export function beginWater(ctx: CanvasRenderingContext2D, pond: Rect, scene: Scene, time: number) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(pond.x, pond.y, pond.w, pond.h, 40);
+  ctx.clip();
 
   // 月亮倒影：一顆淡黃的圓，被水波切成幾條
   if (scene.moon) {
     const mx = pond.x + pond.w * 0.35;
-    const my = pond.y + 110;
+    const my = pond.y + Math.min(110, pond.h * 0.3);
     ctx.fillStyle = "rgba(255,249,196,0.85)";
     for (let i = -3; i <= 3; i++) {
       const yy = my + i * 7;
@@ -84,8 +67,7 @@ export function beginPond(
     for (let i = 0; i < 12; i++) {
       const sx = pond.x + ((i * 97) % pond.w);
       const sy = pond.y + 20 + ((i * 61) % (pond.h * 0.45));
-      const a = 0.3 + 0.3 * Math.sin(time * 3 + i);
-      ctx.globalAlpha = a;
+      ctx.globalAlpha = 0.3 + 0.3 * Math.sin(time * 3 + i);
       ctx.fillRect(sx, sy, 2, 2);
     }
     ctx.globalAlpha = 1;
@@ -94,8 +76,9 @@ export function beginPond(
   // 波紋
   ctx.strokeStyle = "rgba(255,255,255,0.35)";
   ctx.lineWidth = 2;
-  for (let row = 0; row < 6; row++) {
-    const y = pond.y + 30 + row * (pond.h / 6);
+  const rows = pond.h < 320 ? 4 : 6;
+  for (let row = 0; row < rows; row++) {
+    const y = pond.y + 30 + row * (pond.h / rows);
     ctx.beginPath();
     for (let x = pond.x; x <= pond.x + pond.w; x += 8) {
       const yy = y + Math.sin(x / 28 + time * 1.5 + row) * 4;
@@ -105,33 +88,55 @@ export function beginPond(
     ctx.stroke();
   }
 
-  // 池底石頭與水草
-  ctx.fillStyle = "rgba(0,0,0,0.12)";
-  for (let i = 0; i < 6; i++) {
-    const sx = pond.x + 30 + ((i * 173) % (pond.w - 60));
-    ctx.beginPath();
-    ctx.ellipse(sx, pond.y + pond.h - 10, 22, 9, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  // 水草
   ctx.strokeStyle = "rgba(46,125,50,0.55)";
   ctx.lineWidth = 4;
   ctx.lineCap = "round";
   for (let i = 0; i < 5; i++) {
     const sx = pond.x + 60 + ((i * 211) % (pond.w - 120));
+    const sway = Math.sin(time * 1.2 + i);
     ctx.beginPath();
     ctx.moveTo(sx, pond.y + pond.h);
-    ctx.quadraticCurveTo(
-      sx + Math.sin(time * 1.2 + i) * 12,
-      pond.y + pond.h - 40,
-      sx + Math.sin(time * 1.2 + i) * 20,
-      pond.y + pond.h - 70
-    );
+    ctx.quadraticCurveTo(sx + sway * 12, pond.y + pond.h - 40, sx + sway * 20, pond.y + pond.h - 70);
     ctx.stroke();
   }
 }
 
+/** 楓葉的輪廓（中心在原點、寬高各 1），畫的時候再放大 */
+const LEAF: readonly (readonly [number, number])[] = [
+  [0, -0.5], [0.1, -0.25], [0.3, -0.35], [0.25, -0.1], [0.5, -0.1], [0.3, 0.1], [0.38, 0.3], [0.1, 0.22],
+  [0.03, 0.32], [0.03, 0.5], [-0.03, 0.5], [-0.03, 0.32], [-0.1, 0.22], [-0.38, 0.3], [-0.3, 0.1],
+  [-0.5, -0.1], [-0.25, -0.1], [-0.3, -0.35], [-0.1, -0.25],
+];
+
+function drawLeaf(ctx: CanvasRenderingContext2D, size: number, color: string) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  for (let i = 0; i < LEAF.length; i++) {
+    const [x, y] = LEAF[i];
+    if (i === 0) ctx.moveTo(x * size, y * size);
+    else ctx.lineTo(x * size, y * size);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawFlower(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  ctx.fillStyle = "#F8BBD0";
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 - Math.PI / 2;
+    ctx.beginPath();
+    ctx.arc(x + Math.cos(a) * r * 0.55, y + Math.sin(a) * r * 0.55, r * 0.45, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = "#FFD54F";
+  ctx.beginPath();
+  ctx.arc(x, y, r * 0.3, 0, Math.PI * 2);
+  ctx.fill();
+}
+
 /** 結束池塘 clip，畫池邊的薄冰與荷葉 */
-export function endPond(ctx: CanvasRenderingContext2D, pond: Rect, scene: Scene) {
+export function endWater(ctx: CanvasRenderingContext2D, pond: Rect, scene: Scene) {
   ctx.restore();
 
   if (scene.ice) {
@@ -150,20 +155,43 @@ export function endPond(ctx: CanvasRenderingContext2D, pond: Rect, scene: Scene)
   ctx.ellipse(pond.x + pond.w - 80, pond.y + 60, 30, 18, 0, 0, Math.PI * 2);
   ctx.fill();
   if (scene.id === "spring") {
-    drawEmoji(ctx, "🌸", pond.x + 66, pond.y + 36, 20, false);
+    drawFlower(ctx, pond.x + 66, pond.y + 36, 11);
   } else if (scene.id === "autumn") {
-    drawEmoji(ctx, "🍂", pond.x + pond.w - 76, pond.y + 56, 22, false);
+    ctx.save();
+    ctx.translate(pond.x + pond.w - 76, pond.y + 56);
+    ctx.rotate(0.5);
+    drawLeaf(ctx, 22, "#C77B30");
+    ctx.restore();
   } else if (scene.id === "night") {
-    drawEmoji(ctx, "🐸", pond.x + pond.w - 80, pond.y + 54, 24, false);
+    drawCatch(ctx, "frog", pond.x + pond.w - 80, pond.y + 52, 22, false);
   }
 }
 
+const LEAF_COLORS = ["#E64A19", "#F9A825", "#C77B30"];
+
+/** 螢火蟲的光暈：畫一次存起來，每一格用 drawImage 貼 */
+let glowSprite: HTMLCanvasElement | null = null;
+const GLOW_SIZE = 48;
+
+function getGlow(): HTMLCanvasElement {
+  if (!glowSprite) {
+    glowSprite = document.createElement("canvas");
+    glowSprite.width = glowSprite.height = GLOW_SIZE;
+    const g = glowSprite.getContext("2d");
+    if (g) {
+      const r = GLOW_SIZE / 2;
+      const grad = g.createRadialGradient(r, r, 0, r, r, r);
+      grad.addColorStop(0, "rgba(238,255,65,1)");
+      grad.addColorStop(1, "rgba(238,255,65,0)");
+      g.fillStyle = grad;
+      g.fillRect(0, 0, GLOW_SIZE, GLOW_SIZE);
+    }
+  }
+  return glowSprite;
+}
+
 /** 天氣粒子（畫在最上層） */
-export function drawWeather(
-  ctx: CanvasRenderingContext2D,
-  scene: Scene,
-  list: WeatherParticle[]
-) {
+export function drawWeather(ctx: CanvasRenderingContext2D, scene: Scene, list: WeatherParticle[]) {
   const kind = scene.weather;
   if (kind === "none") return;
   ctx.save();
@@ -178,40 +206,35 @@ export function drawWeather(
     ctx.stroke();
   } else if (kind === "snow") {
     ctx.fillStyle = "rgba(255,255,255,0.9)";
+    ctx.beginPath();
     for (const p of list) {
-      ctx.beginPath();
+      ctx.moveTo(p.x + p.size, p.y);
       ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-      ctx.fill();
     }
+    ctx.fill();
   } else if (kind === "petals") {
     ctx.fillStyle = "rgba(248,187,208,0.95)";
+    ctx.beginPath();
     for (const p of list) {
-      ctx.save();
-      ctx.translate(p.x, p.y);
-      ctx.rotate(p.rot);
-      ctx.beginPath();
-      ctx.ellipse(0, 0, p.size, p.size * 0.55, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+      ctx.moveTo(p.x + Math.cos(p.rot) * p.size, p.y + Math.sin(p.rot) * p.size);
+      ctx.ellipse(p.x, p.y, p.size, p.size * 0.55, p.rot, 0, Math.PI * 2);
     }
+    ctx.fill();
   } else if (kind === "leaves") {
-    list.forEach((p, i) => {
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
       ctx.save();
       ctx.translate(p.x, p.y);
       ctx.rotate(Math.sin(p.rot) * 0.8);
-      drawEmoji(ctx, i % 2 === 0 ? "🍁" : "🍂", 0, 0, p.size, false);
+      drawLeaf(ctx, p.size, LEAF_COLORS[i % LEAF_COLORS.length]);
       ctx.restore();
-    });
+    }
   } else if (kind === "fireflies") {
+    const glow = getGlow();
     for (const p of list) {
-      const a = 0.35 + 0.65 * Math.max(0, Math.sin(p.phase * 2.2 + p.rot * 3));
-      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.size * 6);
-      g.addColorStop(0, `rgba(238,255,65,${a})`);
-      g.addColorStop(1, "rgba(238,255,65,0)");
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.size * 6, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.globalAlpha = 0.35 + 0.65 * Math.max(0, Math.sin(p.phase * 2.2 + p.rot * 3));
+      const r = p.size * 6;
+      ctx.drawImage(glow, p.x - r, p.y - r, r * 2, r * 2);
     }
   }
   ctx.restore();
@@ -228,8 +251,18 @@ function drawStar(ctx: CanvasRenderingContext2D, x: number, y: number, r: number
   ctx.fill();
 }
 
-export function drawEffects(ctx: CanvasRenderingContext2D, effects: Effect[]) {
+function drawHeart(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  ctx.beginPath();
+  ctx.moveTo(x, y + r);
+  ctx.bezierCurveTo(x - r * 1.6, y - r * 0.1, x - r * 0.7, y - r * 1.3, x, y - r * 0.4);
+  ctx.bezierCurveTo(x + r * 0.7, y - r * 1.3, x + r * 1.6, y - r * 0.1, x, y + r);
+  ctx.fill();
+}
+
+/** 畫特效；layer 是 "water" 只畫水裡的（漣漪、泡泡、墨汁），"air" 只畫水面上的，不給就全部畫 */
+export function drawEffects(ctx: CanvasRenderingContext2D, effects: Effect[], layer?: "water" | "air") {
   for (const e of effects) {
+    if (layer && isUnderwater(e) !== (layer === "water")) continue;
     const p = effectProgress(e);
     ctx.save();
     if (e.kind === "ripple") {
@@ -261,6 +294,11 @@ export function drawEffects(ctx: CanvasRenderingContext2D, effects: Effect[]) {
       ctx.globalAlpha = Math.sin(p * Math.PI);
       ctx.fillStyle = e.color;
       drawStar(ctx, e.x, e.y, e.size);
+    } else if (e.kind === "heart") {
+      // 先彈出來，最後淡出
+      ctx.globalAlpha = p > 0.7 ? (1 - p) / 0.3 : 1;
+      ctx.fillStyle = e.color;
+      drawHeart(ctx, e.x, e.y, e.size * Math.min(1, p / 0.15));
     } else if (e.kind === "confetti") {
       ctx.globalAlpha = p > 0.8 ? (1 - p) / 0.2 : 1;
       ctx.translate(e.x, e.y);
@@ -287,20 +325,28 @@ export function drawEffects(ctx: CanvasRenderingContext2D, effects: Effect[]) {
 }
 
 /**
- * 釣竿：bend（0～1）越大，竿尖越往 pull 的方向彎。回傳實際的竿尖位置（釣線從這裡出去）。
+ * 釣竿：bend（0～1）越大，竿尖越往 pull 的方向彎。把實際的竿尖位置（釣線從這裡出去）寫進 out。
  */
 export function drawRod(
   ctx: CanvasRenderingContext2D,
   base: { x: number; y: number },
   tip: { x: number; y: number },
-  pull: { x: number; y: number },
-  bend: number
+  pullX: number,
+  pullY: number,
+  bend: number,
+  out: { x: number; y: number }
 ) {
-  const dx = pull.x - tip.x;
-  const dy = pull.y - tip.y;
+  const dx = pullX - tip.x;
+  const dy = pullY - tip.y;
   const d = Math.hypot(dx, dy) || 1;
-  const bent = { x: tip.x + (dx / d) * bend * 34, y: tip.y + (dy / d) * bend * 34 };
-  const ctrl = { x: base.x + (tip.x - base.x) * 0.6, y: base.y + (tip.y - base.y) * 0.6 };
+  out.x = tip.x + (dx / d) * bend * 34;
+  out.y = tip.y + (dy / d) * bend * 34;
+  const cx = base.x + (tip.x - base.x) * 0.6;
+  const cy = base.y + (tip.y - base.y) * 0.6;
+  // 握把的方向跟著釣竿（直向往右上，橫向往左上）
+  const len = Math.hypot(tip.x - base.x, tip.y - base.y) || 1;
+  const ux = (tip.x - base.x) / len;
+  const uy = (tip.y - base.y) / len;
 
   ctx.save();
   ctx.strokeStyle = "#8D6E63";
@@ -308,16 +354,15 @@ export function drawRod(
   ctx.lineCap = "round";
   ctx.beginPath();
   ctx.moveTo(base.x, base.y);
-  ctx.quadraticCurveTo(ctrl.x, ctrl.y, bent.x, bent.y);
+  ctx.quadraticCurveTo(cx, cy, out.x, out.y);
   ctx.stroke();
   ctx.strokeStyle = "#5D4037";
   ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.moveTo(base.x, base.y);
-  ctx.lineTo(base.x + 22, base.y - 40);
+  ctx.lineTo(base.x + ux * 46, base.y + uy * 46);
   ctx.stroke();
   ctx.restore();
-  return bent;
 }
 
 /** 整個畫面蓋一層顏色（夜晚、黃昏） */

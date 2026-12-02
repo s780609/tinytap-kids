@@ -67,6 +67,8 @@ export interface Swimmer {
   leaving?: boolean;
   /** 被戳到時跳一下的進度（0～1），沒在跳就是 undefined */
   jumpT?: number;
+  /** 體長（公分），見 fishSize.ts；垃圾和寶箱沒有，還沒量過也是 undefined */
+  cm?: number;
 }
 
 /** 一般魚的捲線圈數（每種魚可以不同，見 CatchType.reelTurns） */
@@ -100,8 +102,10 @@ export const CATCH_TYPES: CatchType[] = [
   { kind: "can", label: "鐵罐", emoji: "🥫", size: 38, speed: 0.03, minDepth: 0.8, maxDepth: 0.95, isJunk: true, weight: 1.2, reelTurns: 2, unit: "個" },
 ];
 
+const TYPE_BY_KIND = new Map<CatchKind, CatchType>(CATCH_TYPES.map((c) => [c.kind, c]));
+
 export function getCatchType(kind: CatchKind): CatchType {
-  return CATCH_TYPES.find((c) => c.kind === kind)!;
+  return TYPE_BY_KIND.get(kind)!;
 }
 
 let nextId = 1;
@@ -241,36 +245,39 @@ export function updateSwimmers(
   dt: number,
   rand: () => number = Math.random
 ): void {
-  for (const s of swimmers) {
-    const type = getCatchType(s.kind);
+  for (const s of swimmers) updateSwimmer(s, dt, rand);
+}
 
-    // 左右：碰到池邊折返（準備游走的不折返）
-    s.x += s.dir * s.speed * dt;
-    if (!s.leaving) {
-      if (s.x > 0.97 && s.dir === 1) s.dir = -1;
-      else if (s.x < 0.03 && s.dir === -1) s.dir = 1;
-    }
+/** 更新一隻的游動位置（主迴圈逐隻呼叫，不用每幀另外配置陣列） */
+export function updateSwimmer(s: Swimmer, dt: number, rand: () => number = Math.random): void {
+  const type = getCatchType(s.kind);
 
-    // 上下：游向目標深度，到了再隨機換一個（垃圾沉在池底不動）
-    if (!type.isJunk) {
-      const dy = s.targetY - s.baseY;
-      const step = s.speed * 0.6 * dt;
-      if (Math.abs(dy) <= step) {
-        s.baseY = s.targetY;
-        s.targetY = type.minDepth + rand() * (type.maxDepth - type.minDepth);
-      } else {
-        s.baseY += Math.sign(dy) * step;
-      }
-    }
-
-    if (s.jumpT !== undefined) {
-      s.jumpT += dt / JUMP_DURATION;
-      if (s.jumpT >= 1) s.jumpT = undefined;
-    }
-
-    s.phase += dt * 2;
-    s.y = s.baseY + Math.sin(s.phase) * 0.015 - jumpOffset(s);
+  // 左右：碰到池邊折返（準備游走的不折返）
+  s.x += s.dir * s.speed * dt;
+  if (!s.leaving) {
+    if (s.x > 0.97 && s.dir === 1) s.dir = -1;
+    else if (s.x < 0.03 && s.dir === -1) s.dir = 1;
   }
+
+  // 上下：游向目標深度，到了再隨機換一個（垃圾沉在池底不動）
+  if (!type.isJunk) {
+    const dy = s.targetY - s.baseY;
+    const step = s.speed * 0.6 * dt;
+    if (Math.abs(dy) <= step) {
+      s.baseY = s.targetY;
+      s.targetY = type.minDepth + rand() * (type.maxDepth - type.minDepth);
+    } else {
+      s.baseY += Math.sign(dy) * step;
+    }
+  }
+
+  if (s.jumpT !== undefined) {
+    s.jumpT += dt / JUMP_DURATION;
+    if (s.jumpT >= 1) s.jumpT = undefined;
+  }
+
+  s.phase += dt * 2;
+  s.y = s.baseY + Math.sin(s.phase) * 0.015 - jumpOffset(s);
 }
 
 /** 跳一下時往上的位移（正規化座標），一個弧線 */

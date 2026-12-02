@@ -217,3 +217,15 @@ export function isSongOver(s: PlayState, t: number, chart: Chart): boolean {
 export function isBetterResult(prev: SongResult | undefined, next: SongResult): boolean {
   return prev === undefined || next.score > prev.score;
 }
+
+/**
+ * 把這次的成績併進最佳紀錄：分數較高時整筆取代，但星數永遠留兩者較高的，
+ * 讓星星總數（解鎖進度）不會因為「分數更高、準確度較低」而倒退。
+ * 沒有任何變動時回傳原本的 prev（同一個物件）。
+ */
+export function mergeBest(prev: SongResult | undefined, next: SongResult): SongResult {
+  if (prev === undefined) return next;
+  const stars = Math.max(prev.stars, next.stars) as 1 | 2 | 3;
+  if (next.score > prev.score) return { ...next, stars };
+  return stars > prev.stars ? { ...prev, stars } : prev;
+}

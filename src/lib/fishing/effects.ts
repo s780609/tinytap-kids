@@ -5,7 +5,15 @@
 
 import type { WeatherKind } from "./scenes.ts";
 
-export type EffectKind = "ripple" | "drop" | "bubble" | "ink" | "sparkle" | "confetti" | "exclaim";
+export type EffectKind =
+  | "ripple"
+  | "drop"
+  | "bubble"
+  | "ink"
+  | "sparkle"
+  | "confetti"
+  | "exclaim"
+  | "heart";
 
 export interface Effect {
   kind: EffectKind;
@@ -122,22 +130,58 @@ export function exclaim(x: number, y: number): Effect {
   return make("exclaim", x, y, { size: 40, life: 1.4, color: "#EF5350" });
 }
 
+/** 冒出來的小愛心（魚喜歡這個餌、吃到飼料） */
+export function hearts(x: number, y: number, count = 1, rand: () => number = Math.random): Effect[] {
+  const out: Effect[] = [];
+  for (let i = 0; i < count; i++) {
+    out.push(
+      make("heart", x + (rand() - 0.5) * 20 * (count - 1), y, {
+        vy: -(34 + rand() * 16),
+        size: 9 + rand() * 4,
+        life: 1 + rand() * 0.3,
+        rot: rand() * Math.PI * 2,
+        color: "#FF5C8A",
+      })
+    );
+  }
+  return out;
+}
+
+function advance(e: Effect, dt: number): void {
+  e.age += dt;
+  e.x += e.vx * dt;
+  e.y += e.vy * dt;
+  e.rot += e.vr * dt;
+  if (e.kind === "drop") e.vy += GRAVITY * dt;
+  else if (e.kind === "bubble") e.x += Math.sin(e.age * 8 + e.rot) * 12 * dt;
+  else if (e.kind === "heart") e.x += Math.sin(e.age * 6 + e.rot) * 10 * dt;
+  else if (e.kind === "confetti") e.vx *= 1 - 0.5 * dt;
+  else if (e.kind === "ink") {
+    e.vx *= 1 - 1.5 * dt;
+    e.vy *= 1 - 1.5 * dt;
+  }
+}
+
 /** 更新所有特效並移除結束的 */
 export function updateEffects(effects: Effect[], dt: number): Effect[] {
-  for (const e of effects) {
-    e.age += dt;
-    e.x += e.vx * dt;
-    e.y += e.vy * dt;
-    e.rot += e.vr * dt;
-    if (e.kind === "drop") e.vy += GRAVITY * dt;
-    else if (e.kind === "bubble") e.x += Math.sin(e.age * 8 + e.rot) * 12 * dt;
-    else if (e.kind === "confetti") e.vx *= 1 - 0.5 * dt;
-    else if (e.kind === "ink") {
-      e.vx *= 1 - 1.5 * dt;
-      e.vy *= 1 - 1.5 * dt;
-    }
-  }
+  for (const e of effects) advance(e, dt);
   return effects.filter((e) => e.age < e.life);
+}
+
+/** 跟 updateEffects 一樣，但直接改原本的陣列（主迴圈每一格都呼叫，不另外配置新陣列） */
+export function stepEffects(effects: Effect[], dt: number): void {
+  let keep = 0;
+  for (let i = 0; i < effects.length; i++) {
+    const e = effects[i];
+    advance(e, dt);
+    if (e.age < e.life) effects[keep++] = e;
+  }
+  effects.length = keep;
+}
+
+/** 特效在水裡（畫在池塘裡面，會被池邊裁掉）還是水面上 */
+export function isUnderwater(e: Effect): boolean {
+  return e.kind === "ripple" || e.kind === "bubble" || e.kind === "ink";
 }
 
 /** 0～1 的進度 */

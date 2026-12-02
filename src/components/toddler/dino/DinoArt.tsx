@@ -98,7 +98,8 @@ function Triceratops() {
   const horn = "#FFF8E1";
   const dots = Array.from({ length: 9 }, (_, i) => {
     const a = Math.PI * (0.55 + (i / 8) * 1.25);
-    return { x: 210 + Math.cos(a) * 41, y: 145 + Math.sin(a) * 41 };
+    // 取到小數兩位：伺服器與瀏覽器的浮點數尾數不一樣，不取整會 hydration 對不上
+    return { x: Math.round((210 + Math.cos(a) * 41) * 100) / 100, y: Math.round((145 + Math.sin(a) * 41) * 100) / 100 };
   });
   return (
     <g>

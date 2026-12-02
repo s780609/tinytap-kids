@@ -1,10 +1,19 @@
 "use client";
 
 import { CATCH_TYPES, type CatchKind } from "@/lib/fishing/fishingLogic";
+import { sizeScale } from "@/lib/fishing/fishSize";
 import { CatchIcon } from "./CatchIcon";
 
+/** 水桶裡的一隻魚 */
+export interface BucketFish {
+  id: number;
+  kind: CatchKind;
+  /** 體長（公分） */
+  cm?: number;
+}
+
 interface BucketDialogProps {
-  bucket: CatchKind[];
+  bucket: BucketFish[];
   onRelease: (kind: CatchKind) => void;
   onAquarium: () => void;
   onClose: () => void;
@@ -14,8 +23,8 @@ interface BucketDialogProps {
 export default function BucketDialog({ bucket, onRelease, onAquarium, onClose }: BucketDialogProps) {
   const summary = CATCH_TYPES.map((c) => ({
     type: c,
-    count: bucket.filter((k) => k === c.kind).length,
-  })).filter((x) => x.count > 0);
+    fish: bucket.filter((f) => f.kind === c.kind),
+  })).filter((x) => x.fish.length > 0);
 
   return (
     <div
@@ -31,7 +40,7 @@ export default function BucketDialog({ bucket, onRelease, onAquarium, onClose }:
           <p className="text-center text-gray-400 font-bold py-6">水桶還是空的，快去釣魚吧！</p>
         ) : (
           <div className="flex flex-col gap-2">
-            {summary.map(({ type, count }) => (
+            {summary.map(({ type, fish }) => (
               <div
                 key={type.kind}
                 className={`rounded-2xl p-2 pl-3 flex items-center gap-3 ${
@@ -40,10 +49,13 @@ export default function BucketDialog({ bucket, onRelease, onAquarium, onClose }:
               >
                 <div className="flex-1 min-w-0">
                   <div className="font-black text-gray-700">{type.label}</div>
-                  {/* 有幾隻就排幾隻，小朋友數得出來 */}
-                  <div className="flex flex-wrap gap-0.5 mt-0.5" aria-label={`${count} ${type.unit}`}>
-                    {Array.from({ length: count }, (_, i) => (
-                      <CatchIcon key={i} kind={type.kind} size={30} />
+                  {/* 有幾隻就排幾隻，小朋友數得出來；大的畫大一點 */}
+                  <div
+                    className="flex flex-wrap items-end gap-0.5 mt-0.5"
+                    aria-label={`${fish.length} ${type.unit}`}
+                  >
+                    {fish.map((f) => (
+                      <CatchIcon key={f.id} kind={f.kind} size={Math.round(30 * sizeScale(f.kind, f.cm))} />
                     ))}
                   </div>
                 </div>

@@ -8,6 +8,8 @@ import {
   animalRate,
   buildKeys,
   demoNotes,
+  fitSongNotes,
+  playableSongs,
   songsInRange,
 } from "./keyboard.ts";
 import { SONGS, type Song } from "../rhythm/songs.ts";
@@ -90,4 +92,55 @@ test("animalRate：C4 原速、高八度兩倍、每半音 2^(1/12)", () => {
   assert.ok(close(animalRate(60), 1));
   assert.ok(close(animalRate(72), 2));
   assert.ok(close(animalRate(67), Math.pow(2, 7 / 12)));
+});
+
+const song = (melody: string, id = "t"): Song => ({ id, title: "測試", emoji: "🎵", bpm: 120, beatsPerBar: 4, melody });
+const WHITE = new Set([0, 2, 4, 5, 7, 9, 11]);
+
+test("fitSongNotes：本來就在鍵盤上的歌原封不動", () => {
+  const s = song("C4 E4 G4 C5");
+  assert.deepEqual(fitSongNotes(s, KEYBOARD_LOW, KEYBOARD_HIGH), demoNotes(s));
+});
+
+test("fitSongNotes：太低的歌整首移到全是白鍵的調，節奏不變", () => {
+  // 王老先生的音域：G3 A3 C4 D4 E4 → 移高四度變成 C4 D4 F4 G4 A4
+  const s = song("C4 C4 C4 G3 | A3 A3 G3:2 | E4 E4 D4 D4 | C4:4");
+  const fitted = fitSongNotes(s, KEYBOARD_LOW, KEYBOARD_HIGH);
+  const original = demoNotes(s);
+  assert.deepEqual(
+    fitted.map((n) => n.midi - original[0].midi + original[0].midi),
+    original.map((n) => n.midi + 5)
+  );
+  assert.deepEqual(
+    fitted.map((n) => [n.time, n.duration]),
+    original.map((n) => [n.time, n.duration])
+  );
+  assert.ok(fitted.every((n) => WHITE.has(n.midi % 12)));
+});
+
+test("fitSongNotes：音域比鍵盤寬的歌，把超出去的音折回同名的音", () => {
+  // G3～A4 有 14 個半音，一個八度放不下
+  const s = song("C4 G3 C4 A4");
+  const fitted = fitSongNotes(s, KEYBOARD_LOW, KEYBOARD_HIGH);
+  assert.deepEqual(
+    fitted.map((n) => n.midi),
+    [60, 67, 60, 69]
+  );
+});
+
+test("playableSongs：歌曲清單裡每一首都配得出鍵盤彈得到的音，寫壞的歌跳過", () => {
+  const broken = song("C4 H9 ???", "broken");
+  const list = playableSongs([...SONGS, broken, song("C6 D6 E6", "high")], KEYBOARD_LOW, KEYBOARD_HIGH);
+  assert.equal(list.length, SONGS.length + 1);
+  assert.ok(!list.some((p) => p.song.id === "broken"));
+  for (const { song: s, notes } of list) {
+    assert.ok(notes.length > 0);
+    for (const n of notes) {
+      assert.ok(n.midi >= KEYBOARD_LOW && n.midi <= KEYBOARD_HIGH, `${s.id} 有音超出鍵盤`);
+    }
+  }
+  assert.deepEqual(
+    list.find((p) => p.song.id === "high")!.notes.map((n) => n.midi),
+    [60, 62, 64]
+  );
 });

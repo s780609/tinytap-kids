@@ -71,3 +71,82 @@ export function songProgress(songTime: number, chart: Chart): number {
   if (span <= 0) return 1;
   return Math.max(0, Math.min(1, (songTime - chart.firstNoteTime) / span));
 }
+
+/** 遊玩畫面的版面（CSS 像素） */
+export interface Layout {
+  /** true = 矮的橫向螢幕：舞台在左、軌道在右並排 */
+  side: boolean;
+  /** 舞台區（佈景、動物） */
+  stage: { x: number; y: number; w: number; h: number };
+  /** 舞台地板的上緣 */
+  floorY: number;
+  lanesLeft: number;
+  lanesW: number;
+  laneW: number;
+  /** 音符出現的高度（軌道上緣） */
+  fieldTop: number;
+  lineY: number;
+  btnY: number;
+  btnR: number;
+  /** 三隻動物的中心 */
+  animalX: number[];
+  animalY: number;
+  animalSize: number;
+  /** 歌名與進度條可用的左右範圍（避開返回鍵） */
+  hudLeft: number;
+  hudRight: number;
+}
+
+/** 高度不到 520 而且寬 ≥ 高的 1.4 倍（手機橫拿）時改成左右並排，不然軌道只剩一小條 */
+export function isSideLayout(w: number, h: number): boolean {
+  return h < 520 && w >= h * 1.4;
+}
+
+export function computeLayout(w: number, h: number, laneCount: number): Layout {
+  if (isSideLayout(w, h)) {
+    const lanesW = Math.max(300, Math.min(480, Math.round(w * 0.5)));
+    const laneW = lanesW / laneCount;
+    const stageW = w - lanesW;
+    const slot = stageW / laneCount;
+    const animalSize = Math.min(64, slot * 0.6, h * 0.22);
+    const floorY = h - 30;
+    return {
+      side: true,
+      stage: { x: 0, y: 0, w: stageW, h },
+      floorY,
+      lanesLeft: stageW,
+      lanesW,
+      laneW,
+      fieldTop: 0,
+      lineY: h - 100,
+      btnY: h - 46,
+      btnR: Math.min(38, laneW * 0.36),
+      animalX: Array.from({ length: laneCount }, (_, i) => slot * (i + 0.5)),
+      animalY: floorY - animalSize * 0.375,
+      animalSize,
+      hudLeft: Math.min(80, stageW * 0.3),
+      hudRight: stageW - 14,
+    };
+  }
+  const stageH = Math.max(200, h * 0.34);
+  const lanesW = Math.min(w, 600);
+  const laneW = lanesW / laneCount;
+  const lanesLeft = (w - lanesW) / 2;
+  return {
+    side: false,
+    stage: { x: 0, y: 0, w, h: stageH },
+    floorY: stageH - 22,
+    lanesLeft,
+    lanesW,
+    laneW,
+    fieldTop: stageH,
+    lineY: h - 110,
+    btnY: h - 52,
+    btnR: Math.min(40, laneW * 0.36),
+    animalX: Array.from({ length: laneCount }, (_, i) => lanesLeft + laneW * (i + 0.5)),
+    animalY: stageH - 46,
+    animalSize: Math.min(64, laneW * 0.5, stageH * 0.3),
+    hudLeft: 80,
+    hudRight: Math.max(120, w - 80),
+  };
+}

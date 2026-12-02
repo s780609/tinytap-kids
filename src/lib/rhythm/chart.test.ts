@@ -6,10 +6,11 @@ import {
   LANE_COUNT,
   assignLanes,
   buildChart,
+  diatonicBelow,
   type Difficulty,
 } from "./chart.ts";
 import { parseMelody } from "./music.ts";
-import { SONGS, getSong, type Song } from "./songs.ts";
+import { ALL_SONGS, SONGS, getSong, type Song } from "./songs.ts";
 
 const EPS = 1e-9;
 const near = (a: number, b: number, eps = EPS) => Math.abs(a - b) < eps;
@@ -242,4 +243,160 @@ test("clicks：倒數 4 下都在 firstNoteTime 前（最後一下 countGo），
   // Chart.endTime = 最後一個音結束 + 1.5，至少晚於最後一顆音符
   const lastEnd = Math.max(...chart.notes.map((n) => n.endTime));
   assert.ok(chart.endTime >= lastEnd + 1.5 - EPS);
+});
+
+// ---------- 合奏難度、三拍子、新歌 ----------
+
+const ALL_DIFFS = Object.keys(DIFFICULTIES) as Difficulty[];
+
+test("慢慢、快快的設定跟原本一樣，沒有合奏星、伴奏星；合奏是另外選的第三種難度", () => {
+  assert.deepEqual(ALL_DIFFS, ["easy", "normal", "hard"]);
+  const { easy, normal, hard } = DIFFICULTIES;
+  assert.deepEqual(
+    [easy.tempoScale, easy.approachTime, easy.windowScale, easy.onlyOnBeatNotes, easy.duets, easy.holdTaps],
+    [0.8, 2.2, 1.25, true, false, false]
+  );
+  assert.deepEqual(
+    [normal.tempoScale, normal.approachTime, normal.windowScale, normal.onlyOnBeatNotes, normal.duets, normal.holdTaps],
+    [1, 1.6, 1, false, false, false]
+  );
+  assert.ok(hard.duets && hard.holdTaps && !hard.onlyOnBeatNotes);
+  for (const song of ALL_SONGS) {
+    for (const diff of BOTH) {
+      const chart = buildChart(song, diff);
+      assert.ok(chart.notes.every((n) => n.role === undefined && n.pairId === undefined), `${song.id}/${diff}`);
+      assert.ok(chart.tones.every((t) => !t.harmony), `${song.id}/${diff} 不該有和聲`);
+    }
+  }
+});
+
+test("diatonicBelow：C 大調往下三度、六度；不在調內的音退回小三度", () => {
+  // 三度：C4→A3、D4→B3、E4→C4、F4→D4、G4→E4、A4→F4、B4→G4
+  assert.deepEqual(
+    [60, 62, 64, 65, 67, 69, 71].map((m) => diatonicBelow(m, 2)),
+    [57, 59, 60, 62, 64, 65, 67]
+  );
+  // 六度：C4→E3、E4→G3、G4→B3、C5→E4
+  assert.deepEqual(
+    [60, 64, 67, 72].map((m) => diatonicBelow(m, 5)),
+    [52, 55, 59, 64]
+  );
+  assert.equal(diatonicBelow(60, 0), 60);
+  assert.equal(diatonicBelow(61, 2), 58);
+});
+
+test("合奏：每顆合奏星都跟它的主旋律同時、不同軌、互相指著對方，而且只出現在第二小節起的第一拍", () => {
+  for (const song of ALL_SONGS) {
+    const chart = buildChart(song, "hard");
+    const duets = chart.notes.filter((n) => n.role === "duet");
+    assert.ok(duets.length >= 4, `${song.id} 只有 ${duets.length} 顆合奏星`);
+    for (const d of duets) {
+      assert.ok(d.pairId !== undefined);
+      const main = chart.notes[d.pairId!];
+      assert.equal(main.id, d.pairId);
+      assert.equal(main.pairId, d.id);
+      assert.equal(main.role, undefined);
+      assert.equal(main.type, "tap");
+      assert.equal(d.type, "tap");
+      assert.equal(main.time, d.time);
+      assert.notEqual(main.lane, d.lane);
+      const beat = (d.time - chart.firstNoteTime) / chart.secPerBeat;
+      assert.ok(near(beat / song.beatsPerBar, Math.round(beat / song.beatsPerBar), 1e-6), `${song.id} @${beat}`);
+      assert.ok(beat >= song.beatsPerBar - 1e-6, `${song.id} 第一小節不該有合奏星`);
+    }
+    // 沒有配對的音符就沒有 pairId
+    for (const n of chart.notes) {
+      if (n.role !== "duet" && n.pairId !== undefined) assert.equal(chart.notes[n.pairId].role, "duet");
+    }
+  }
+});
+
+test("合奏：伴奏星落在長按期間的整拍上、在別的軌，同一時間最多兩顆要顧", () => {
+  for (const song of ALL_SONGS) {
+    const chart = buildChart(song, "hard");
+    const holds = chart.notes.filter((n) => n.type === "hold");
+    const echoes = chart.notes.filter((n) => n.role === "echo");
+    assert.ok(echoes.length >= holds.length, `${song.id} 每個長按至少一顆伴奏星`);
+    for (const e of echoes) {
+      assert.equal(e.type, "tap");
+      const host = holds.find((h) => h.time < e.time && e.time < h.endTime + chart.secPerBeat);
+      assert.ok(host, `${song.id} 伴奏星 @${e.time} 不在任何長按期間`);
+      assert.notEqual(host!.lane, e.lane);
+      const k = (e.time - host!.time) / chart.secPerBeat;
+      assert.ok(near(k, Math.round(k), 1e-6) && k >= 1 - 1e-6, `${song.id} 伴奏星不在整拍 @${k}`);
+      assert.ok(e.time <= host!.endTime + 1e-6, "最後一顆伴奏星不晚於長按的尾巴");
+    }
+    // 任何時刻同時起音的最多兩顆
+    const byTime = new Map<number, number>();
+    for (const n of chart.notes) byTime.set(n.time, (byTime.get(n.time) ?? 0) + 1);
+    assert.ok(Math.max(...byTime.values()) <= 2, `${song.id} 同時超過兩顆`);
+  }
+});
+
+test("合奏：音符依時間排序、id 連續、同軌不重疊，和聲的 tone 數 = 合奏星 + 伴奏星", () => {
+  for (const song of ALL_SONGS) {
+    const chart = buildChart(song, "hard");
+    for (let i = 1; i < chart.notes.length; i++) {
+      assert.ok(chart.notes[i].time >= chart.notes[i - 1].time, `${song.id} 沒排序`);
+    }
+    assert.deepEqual(
+      chart.notes.map((n) => n.id),
+      chart.notes.map((_, i) => i)
+    );
+    for (let lane = 0; lane < LANE_COUNT; lane++) {
+      const inLane = chart.notes.filter((n) => n.lane === lane);
+      for (let i = 1; i < inLane.length; i++) {
+        assert.ok(inLane[i].time > inLane[i - 1].endTime, `${song.id} 第 ${lane} 軌音符重疊`);
+      }
+    }
+    for (let i = 1; i < chart.tones.length; i++) {
+      assert.ok(chart.tones[i].time >= chart.tones[i - 1].time, `${song.id} tones 沒排序`);
+    }
+    const extras = chart.notes.filter((n) => n.role !== undefined).length;
+    assert.equal(chart.tones.filter((t) => t.harmony).length, extras);
+    assert.equal(chart.tones.filter((t) => !t.harmony).length, melodyOnsets(song).length);
+  }
+});
+
+test("新歌在慢慢、快快也一樣：同軌不重疊、依時間排序", () => {
+  for (const song of ALL_SONGS) {
+    for (const diff of BOTH) {
+      const chart = buildChart(song, diff);
+      for (let lane = 0; lane < LANE_COUNT; lane++) {
+        const inLane = chart.notes.filter((n) => n.lane === lane);
+        for (let i = 1; i < inLane.length; i++) {
+          assert.ok(inLane[i].time > inLane[i - 1].endTime, `${song.id}/${diff} 第 ${lane} 軌音符重疊`);
+        }
+      }
+      assert.deepEqual(
+        chart.notes.map((n) => n.id),
+        chart.notes.map((_, i) => i)
+      );
+    }
+  }
+});
+
+test("歌曲自己的 holdMinBeats 會取代難度的設定（茉莉花只有 4 拍的音是長按）", () => {
+  const song = getSong("jasmine");
+  assert.equal(song.holdMinBeats, 4);
+  const chart = buildChart(song, "easy");
+  const onsets = melodyOnsets(song);
+  assert.equal(chart.notes.length, onsets.length);
+  chart.notes.forEach((n, i) => {
+    assert.equal(n.type, onsets[i].beats >= 4 ? "hold" : "tap", `第 ${i} 顆`);
+  });
+  assert.equal(chart.notes.filter((n) => n.type === "hold").length, 4);
+});
+
+test("三拍子的鼓點是「強、弱、弱」，四拍子維持「強、弱」交替", () => {
+  const waltz = buildChart(getSong("moon"), "normal");
+  const beats = waltz.clicks.filter((c) => c.kind === "kick" || c.kind === "hat");
+  beats.forEach((c, i) => assert.equal(c.kind, i % 3 === 0 ? "kick" : "hat", `第 ${i} 拍`));
+  const four = buildChart(getSong("mary"), "normal").clicks.filter((c) => c.kind === "kick" || c.kind === "hat");
+  four.forEach((c, i) => assert.equal(c.kind, i % 2 === 0 ? "kick" : "hat", `第 ${i} 拍`));
+});
+
+test("只有一軌時不加合奏星、伴奏星（沒有別的軌可以放）", () => {
+  const chart = buildChart(getSong("twinkle"), "hard", 1);
+  assert.ok(chart.notes.every((n) => n.role === undefined && n.lane === 0));
 });

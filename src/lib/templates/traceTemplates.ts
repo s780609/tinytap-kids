@@ -8,6 +8,11 @@ export interface TraceTemplate {
   name: string;
   label: string;
   emoji: string;
+  /**
+   * "trace"（預設）：淺灰虛線，讓小朋友沿著線描；
+   * "color"：實心深色線稿的著色圖，每一塊都圍起來，可以用填色桶填。
+   */
+  kind?: "trace" | "color";
   draw: (ctx: CanvasRenderingContext2D, offsetX: number, offsetY: number, scale: number) => void;
 }
 
