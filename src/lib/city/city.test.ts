@@ -1,15 +1,42 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BLOCK, MAP_N, ROADS, T, TILE, createMap, entryPoint, exitsAt, isSolid, tileAt } from "./map.ts";
+import {
+  BLOCK,
+  DISTRICT_NAMES,
+  LIGHT_CYCLE,
+  MAP_N,
+  ROADS,
+  T,
+  TILE,
+  createMap,
+  districtAt,
+  entryPoint,
+  exitsAt,
+  hasLights,
+  isRoadIndex,
+  isSolid,
+  lightFor,
+  tileAt,
+} from "./map.ts";
 import {
   BUSTED_SHOW,
   BUST_TICKS,
   CALM_TICKS,
   CAR_SPECS,
+  DAY_TICKS,
+  DELIVERY_STOPS,
+  GARAGE_COST,
+  HELI_LEVEL,
+  RACE_POINTS,
+  clockHour,
   createGame,
+  darkness,
   findCar,
   forwardSpeed,
+  heliSees,
   laneFromPosition,
+  raceRoute,
+  roadsideSpot,
   step,
 } from "./sim.ts";
 import type { Car, GameEvent, GameState, Input, Ped } from "./sim.ts";
@@ -52,6 +79,7 @@ function car(s: GameState, x: number, y: number, angle: number, kind: Car["kind"
     skidFrom: null,
     door: 0,
     held: false,
+    siren: false,
   };
   s.cars.push(c);
   return c;
@@ -382,4 +410,428 @@ test("坐在車上不能出拳、開水槍", () => {
   s.player.car = c.id;
   const events = run(s, 20, { punch: true, shoot: true });
   assert.ok(!events.some((e) => e.type === "punch" || e.type === "shoot"));
+});
+
+// ---------- 分區、紅綠燈、日夜 ----------
+
+test("地圖：有修車噴漆廠、快遞中心、賽車俱樂部，光圈的位置走得到；分成五區", () => {
+  const m = createMap();
+  assert.equal(m.spots.filter((sp) => sp.kind === "garage").length, 2);
+  assert.equal(m.spots.filter((sp) => sp.kind === "delivery").length, 1);
+  assert.equal(m.spots.filter((sp) => sp.kind === "race").length, 1);
+  for (const sp of m.spots) assert.equal(tileAt(m, Math.floor(sp.x / TILE), Math.floor(sp.y / TILE)), T.Parking);
+  for (const sign of ["警察局", "修車噴漆", "快遞中心", "賽車俱樂部"]) assert.ok(m.buildings.some((b) => b.sign === sign), sign);
+  assert.equal(districtAt(m.station.x, m.station.y), "downtown");
+  assert.equal(districtAt(100, 1400), "homes");
+  assert.equal(districtAt(2600, 1400), "docks");
+  assert.equal(districtAt(1400, 100), "north");
+  assert.equal(districtAt(1400, 2600), "seaside");
+  assert.equal(Object.keys(DISTRICT_NAMES).length, 5);
+  // 住宅區是小房子，市中心是高樓
+  const at = (b: { x: number; y: number }) => districtAt((b.x + 0.5) * TILE, (b.y + 0.5) * TILE);
+  assert.ok(m.buildings.some((b) => b.style === "house" && at(b) === "homes"));
+  assert.ok(m.buildings.filter((b) => b.style === "tower").every((b) => at(b) === "downtown" && b.height > 0.2));
+});
+
+test("紅綠燈：兩個方向不會同時綠燈，四個角落沒有燈", () => {
+  assert.equal(hasLights(0, 0), false);
+  assert.equal(hasLights(ROADS - 1, ROADS - 1), false);
+  assert.equal(hasLights(0, 3), true);
+  assert.equal(lightFor(123, 0, 0, 0), "green");
+  const seen = new Set<string>();
+  for (let t = 0; t < LIGHT_CYCLE; t++) {
+    const ew = lightFor(t, 3, 2, 0);
+    const ns = lightFor(t, 3, 2, 1);
+    assert.ok(ew === "red" || ns === "red", `tick ${t}：${ew} / ${ns}`);
+    assert.equal(lightFor(t, 3, 2, 2), ew, "對向同一個燈號");
+    seen.add(ew);
+  }
+  assert.deepEqual([...seen].sort(), ["green", "red", "yellow"]);
+});
+
+test("車流：紅燈會在路口前停下來，綠燈再走", () => {
+  const s = empty();
+  const c = car(s, EAST_LANE.x, EAST_LANE.y, 0, "sedan", "ai");
+  c.ai = laneFromPosition(c.x, c.y, c.angle);
+  const { ix, iy } = c.ai;
+  // 把時間調到這個路口東西向剛變紅燈
+  while (!(lightFor(s.tick, ix, iy, 0) === "red" && lightFor(s.tick - 1, ix, iy, 0) === "yellow")) s.tick++;
+  const edge = ix * BLOCK * TILE;
+  for (let i = 0; i < 240; i++) {
+    step(s, idle, []);
+    s.cars = s.cars.filter((o) => o === c);
+    assert.equal(lightFor(s.tick, ix, iy, 0), "red");
+    assert.ok(c.x + CAR_SPECS.sedan.length / 2 < edge + 4, `tick ${i}：車頭 ${c.x} 衝進路口 ${edge}`);
+  }
+  assert.ok(Math.abs(forwardSpeed(c)) < 3, "停著等紅燈");
+  assert.ok(edge - c.x < 90, "停在停止線附近，不是老遠就停");
+  let passed = false;
+  for (let i = 0; i < 400 && !passed; i++) {
+    step(s, idle, []);
+    s.cars = s.cars.filter((o) => o === c);
+    passed = Math.hypot(c.x - EAST_LANE.x, c.y - EAST_LANE.y) > edge - EAST_LANE.x + 2 * TILE;
+  }
+  assert.ok(passed, "綠燈後開過路口");
+});
+
+test("日夜：開局是白天，過半天變晚上，一天後又天亮", () => {
+  assert.equal(darkness(0), 0);
+  assert.ok(clockHour(0) > 7 && clockHour(0) < 9);
+  let darkest = 0;
+  for (let t = 0; t < DAY_TICKS; t += 60) {
+    const d = darkness(t);
+    assert.ok(d >= 0 && d <= 1);
+    darkest = Math.max(darkest, d);
+  }
+  assert.equal(darkest, 1);
+  assert.equal(darkness(DAY_TICKS), 0);
+});
+
+// ---------- 新車種 ----------
+
+test("公車、消防車這些長車：開得動、撞牆會被擋住", () => {
+  for (const kind of ["bus", "firetruck", "ambulance", "pickup"] as const) {
+    const s = empty();
+    const c = car(s, EAST_LANE.x, EAST_LANE.y, 0, kind, "player");
+    s.player.car = c.id;
+    run(s, 90, { dx: 1 });
+    assert.ok(forwardSpeed(c) > 80, `${kind} 速度 ${forwardSpeed(c)}`);
+    // 轉向北邊，一路撞進大樓
+    run(s, 240, { dy: -1 });
+    for (const off of [-0.3, 0, 0.3]) {
+      const x = c.x + Math.cos(c.angle) * CAR_SPECS[kind].length * off;
+      const y = c.y + Math.sin(c.angle) * CAR_SPECS[kind].length * off;
+      assert.ok(!isSolid(tileAt(s.map, Math.floor(x / TILE), Math.floor(y / TILE))), `${kind} 卡進牆裡`);
+    }
+  }
+});
+
+test("鳴笛：開警車按喇叭是開關鳴笛，下車就關掉", () => {
+  const s = empty();
+  const c = car(s, EAST_LANE.x, EAST_LANE.y, 0, "ambulance", "player");
+  s.player.car = c.id;
+  let events = run(s, 1, { horn: true });
+  assert.equal(c.siren, true);
+  assert.ok(events.some((e) => e.type === "siren" && e.on));
+  assert.ok(!events.some((e) => e.type === "horn"));
+  events = run(s, 1, { horn: true });
+  assert.equal(c.siren, false);
+  run(s, 1, { horn: true });
+  run(s, 1, { action: true });
+  run(s, 30);
+  assert.equal(s.player.car, null);
+  assert.equal(c.siren, false);
+});
+
+test("消防車：按住水槍會從車頭往前噴水，噴到路人會嚇跑", () => {
+  const s = empty();
+  const c = car(s, EAST_LANE.x, EAST_LANE.y, 0, "firetruck", "player");
+  s.player.car = c.id;
+  ped(s, EAST_LANE.x + 150, EAST_LANE.y);
+  const events = run(s, 40, { shoot: true });
+  assert.ok(events.filter((e) => e.type === "shoot").length > 3);
+  assert.ok(events.some((e) => e.type === "scare"), "前面的路人被噴到");
+  assert.equal(c.driver, "player", "不會噴到自己的車");
+});
+
+// ---------- 工作 ----------
+
+/** 把車瞬間移到工作的目標點停好，等到這一趟完成 */
+function arrive(s: GameState, c: Car): GameEvent[] {
+  const m = s.mission!;
+  const before = `${m.phase}/${m.done}`;
+  const events: GameEvent[] = [];
+  for (let i = 0; i < 60 && s.mission && `${s.mission.phase}/${s.mission.done}` === before; i++) {
+    c.x = m.target.x;
+    c.y = m.target.y;
+    c.vx = 0;
+    c.vy = 0;
+    step(s, idle, events);
+    s.cars = s.cars.filter((o) => o === c);
+  }
+  return events;
+}
+
+test("路邊停車點：在車道上、不在路口，旁邊是人行道", () => {
+  const s = empty();
+  for (let i = 0; i < 30; i++) {
+    const spot = roadsideSpot(s, s.player, 300, 900);
+    assert.ok(spot);
+    const tx = Math.floor(spot.x / TILE);
+    const ty = Math.floor(spot.y / TILE);
+    assert.equal(tileAt(s.map, tx, ty), T.Road);
+    assert.ok(!(isRoadIndex(tx) && isRoadIndex(ty)), "不在路口");
+    assert.equal(tileAt(s.map, Math.floor(spot.sx / TILE), Math.floor(spot.sy / TILE)), T.Sidewalk);
+    assert.equal(Math.hypot(spot.sx - spot.x, spot.sy - spot.y), TILE);
+  }
+});
+
+test("計程車：按載客 → 接客人 → 送到目的地收車資 → 下一位；時間到就收工", () => {
+  const s = empty();
+  const c = car(s, EAST_LANE.x, EAST_LANE.y, 0, "taxi", "player");
+  s.player.car = c.id;
+  let events = run(s, 1, { job: true });
+  assert.ok(events.some((e) => e.type === "missionStart" && e.kind === "taxi"));
+  const m = s.mission!;
+  assert.equal(m.phase, "pickup");
+  const waiting = s.peds.find((p) => p.id === m.passenger)!;
+  assert.equal(waiting.state, "wait");
+  assert.equal(Math.hypot(waiting.x - m.target.x, waiting.y - m.target.y), TILE, "客人站在停車點旁邊的人行道");
+  // 衝過去不停不算
+  c.x = m.target.x;
+  c.y = m.target.y;
+  c.vx = 200;
+  run(s, 3);
+  assert.equal(s.mission!.phase, "pickup");
+
+  arrive(s, c);
+  assert.equal(s.mission!.phase, "dropoff");
+  assert.ok(!s.peds.some((p) => p.id === waiting.id), "客人上車了");
+  assert.equal(s.cash, 0);
+
+  events = arrive(s, c);
+  const paid = events.find((e) => e.type === "missionStep" && e.pay > 0);
+  assert.ok(paid && paid.type === "missionStep" && paid.pay >= 20);
+  assert.equal(s.cash, paid.pay);
+  assert.equal(s.mission!.done, 1);
+  assert.equal(s.mission!.phase, "pickup", "接著找下一位客人");
+  assert.ok(s.peds.some((p) => p.id === s.mission!.passenger && p.state === "wait"));
+
+  s.mission!.timer = 2;
+  events = run(s, 3);
+  const end = events.find((e) => e.type === "missionEnd");
+  assert.ok(end && end.type === "missionEnd" && end.success && end.reason === "time" && end.done === 1);
+  assert.equal(s.mission, null);
+  assert.ok(!s.peds.some((p) => p.state === "wait"), "沒接到的客人自己走了");
+});
+
+test("計程車：不是計程車不能載客；載客中下車就取消", () => {
+  const s = empty();
+  const sedan = car(s, EAST_LANE.x, EAST_LANE.y, 0, "sedan", "player");
+  s.player.car = sedan.id;
+  let events = run(s, 1, { job: true });
+  assert.equal(s.mission, null);
+  assert.ok(events.some((e) => e.type === "hint" && e.code === "needTaxi"));
+
+  sedan.kind = "taxi";
+  run(s, 1, { job: true });
+  assert.ok(s.mission);
+  run(s, 1, { action: true });
+  events = run(s, 30);
+  const end = events.find((e) => e.type === "missionEnd");
+  assert.ok(end && end.type === "missionEnd" && !end.success && end.reason === "left");
+  assert.equal(s.mission, null);
+});
+
+test("快遞：開車進光圈接工作，送完全部包裹有獎金；貨車多賺五成", () => {
+  const earn = (kind: Car["kind"]) => {
+    const s = empty();
+    const spot = s.map.spots.find((sp) => sp.kind === "delivery")!;
+    const c = car(s, spot.x, spot.y, 0, kind, "player");
+    s.player.car = c.id;
+    const events = run(s, 1);
+    assert.ok(events.some((e) => e.type === "missionStart" && e.kind === "delivery"));
+    assert.equal(s.mission!.total, DELIVERY_STOPS);
+    for (let i = 0; i < DELIVERY_STOPS; i++) {
+      // 每一趟都剩一樣多時間，小費才一樣
+      s.mission!.timer = 600;
+      events.push(...arrive(s, c));
+    }
+    const end = events.find((e) => e.type === "missionEnd");
+    assert.ok(end && end.type === "missionEnd" && end.success && end.done === DELIVERY_STOPS);
+    assert.equal(s.mission, null);
+    assert.equal(s.cash, end.earned);
+    return s.cash;
+  };
+  const sedan = earn("sedan");
+  const van = earn("van");
+  assert.ok(sedan >= DELIVERY_STOPS * 40 + 150);
+  assert.ok(van > sedan * 1.2, `貨車 ${van}、轎車 ${sedan}`);
+});
+
+test("快遞：走路進光圈只會提示要開車；時間到算失敗", () => {
+  const s = empty();
+  const spot = s.map.spots.find((sp) => sp.kind === "delivery")!;
+  s.player.x = spot.x;
+  s.player.y = spot.y;
+  let events = run(s, 5);
+  assert.equal(s.mission, null);
+  assert.equal(events.filter((e) => e.type === "hint" && e.code === "needCar").length, 1, "只提示一次");
+
+  const c = car(s, spot.x + 200, spot.y, 0, "sedan", "player");
+  s.player.car = c.id;
+  run(s, 2);
+  assert.equal(s.mission, null, "不在光圈上");
+  c.x = spot.x;
+  c.y = spot.y;
+  run(s, 1);
+  const started = s.mission as GameState["mission"];
+  assert.ok(started);
+  started.timer = 2;
+  events = run(s, 3);
+  const end = events.find((e) => e.type === "missionEnd");
+  assert.ok(end && end.type === "missionEnd" && !end.success && end.reason === "time");
+  events = run(s, 30);
+  assert.equal(s.mission, null, "還停在光圈上不會馬上又接一次");
+});
+
+test("計時賽：路線沿著路口一格一格走，衝過全部檢查點就完賽領獎金", () => {
+  const s = empty();
+  const spot = s.map.spots.find((sp) => sp.kind === "race")!;
+  const route = raceRoute(s, spot);
+  assert.equal(route.length, RACE_POINTS);
+  let prev = route[0];
+  for (const p of route) {
+    const tx = Math.floor(p.x / TILE);
+    const ty = Math.floor(p.y / TILE);
+    assert.ok(isRoadIndex(tx) && isRoadIndex(ty), "檢查點在路口");
+    assert.ok(tx >= 0 && ty >= 0 && tx < MAP_N && ty < MAP_N);
+    const d = Math.abs(p.x - prev.x) + Math.abs(p.y - prev.y);
+    assert.ok(d === 0 || d === BLOCK * TILE, "一次走一個街區");
+    prev = p;
+  }
+
+  const c = car(s, spot.x, spot.y, 0, "sports", "player");
+  s.player.car = c.id;
+  const events = run(s, 1);
+  assert.ok(events.some((e) => e.type === "missionStart" && e.kind === "race"));
+  for (let i = 0; i < RACE_POINTS; i++) {
+    c.x = s.mission!.target.x;
+    c.y = s.mission!.target.y;
+    c.vx = 250; // 不用停，衝過去就算
+    events.push(...run(s, 1));
+    c.vx = 0;
+  }
+  const end = events.find((e) => e.type === "missionEnd");
+  assert.ok(end && end.type === "missionEnd" && end.success && end.done === RACE_POINTS);
+  assert.ok(s.cash >= 150);
+  assert.equal(s.mission, null);
+});
+
+test("工作中被警察抓到：工作取消", () => {
+  const s = empty();
+  const c = car(s, EAST_LANE.x, EAST_LANE.y, 0, "taxi", "player");
+  s.player.car = c.id;
+  run(s, 1, { job: true });
+  assert.ok(s.mission);
+  s.wanted = 1;
+  const cop = car(s, c.x + 40, c.y, Math.PI, "police", "police");
+  cop.chase = true;
+  const events: GameEvent[] = [];
+  for (let i = 0; i < BUST_TICKS + 5; i++) {
+    cop.x = c.x + 40;
+    cop.y = c.y;
+    cop.vx = 0;
+    step(s, idle, events);
+  }
+  assert.ok(events.some((e) => e.type === "busted"));
+  assert.ok(events.some((e) => e.type === "missionEnd" && e.reason === "busted"));
+  assert.equal(s.mission, null);
+});
+
+// ---------- 修車噴漆廠、甜甜圈、直升機 ----------
+
+test("修車噴漆廠：付錢修好、換顏色、通緝歸零；一次進來只收一次錢", () => {
+  const s = empty();
+  const spot = s.map.spots.find((sp) => sp.kind === "garage")!;
+  const c = car(s, spot.x, spot.y, 0, "sedan", "player");
+  s.player.car = c.id;
+  c.hp = 20;
+  s.cash = 100;
+  s.wanted = 2;
+  const events = run(s, 1);
+  assert.ok(events.some((e) => e.type === "garage"));
+  assert.equal(s.cash, 100 - GARAGE_COST);
+  assert.equal(c.hp, CAR_SPECS.sedan.hp);
+  assert.notEqual(c.color, "#fff");
+  assert.equal(s.wanted, 0);
+  run(s, 30);
+  assert.equal(s.cash, 100 - GARAGE_COST, "停在裡面不會一直扣錢");
+});
+
+test("修車噴漆廠：錢不夠、警察在旁邊、開警車都不行", () => {
+  const setup = (kind: Car["kind"] = "sedan") => {
+    const s = empty();
+    const spot = s.map.spots.find((sp) => sp.kind === "garage")!;
+    const c = car(s, spot.x, spot.y, 0, kind, "player");
+    s.player.car = c.id;
+    s.wanted = 1;
+    s.cash = 100;
+    return { s, c };
+  };
+  const hint = (events: GameEvent[]) => events.find((e) => e.type === "hint");
+
+  const poor = setup();
+  poor.s.cash = GARAGE_COST - 1;
+  let h = hint(run(poor.s, 1));
+  assert.ok(h && h.type === "hint" && h.code === "garageCash");
+  assert.equal(poor.s.wanted, 1);
+
+  const watched = setup();
+  const cop = car(watched.s, watched.c.x + 120, watched.c.y, 0, "police", "police");
+  cop.chase = true;
+  h = hint(run(watched.s, 1));
+  assert.ok(h && h.type === "hint" && h.code === "garageWatched");
+  assert.equal(watched.s.cash, 100);
+
+  const stolen = setup("police");
+  h = hint(run(stolen.s, 1));
+  assert.ok(h && h.type === "hint" && h.code === "garagePolice");
+  assert.equal(stolen.s.wanted, 1);
+
+  // 高速衝過去不算，慢下來才修
+  const fast = setup();
+  fast.c.vx = 250;
+  assert.ok(!run(fast.s, 1).some((e) => e.type === "garage"));
+  assert.equal(fast.s.cash, 100);
+});
+
+test("甜甜圈：被通緝時撿到少一顆星；沒被通緝就當零用錢", () => {
+  const s = empty();
+  s.player.x = EAST_LANE.x;
+  s.player.y = EAST_LANE.y;
+  s.wanted = 2;
+  s.coins = [{ id: 900, x: s.player.x + 4, y: s.player.y, value: 20, donut: true }];
+  let events = run(s, 1);
+  assert.equal(s.wanted, 1);
+  assert.equal(s.cash, 0);
+  assert.ok(events.some((e) => e.type === "donut" && e.level === 1));
+
+  s.wanted = 0;
+  s.coins = [{ id: 901, x: s.player.x + 4, y: s.player.y, value: 20, donut: true }];
+  events = run(s, 1);
+  assert.equal(s.cash, 20);
+  assert.ok(events.some((e) => e.type === "coin"));
+});
+
+test("直升機：通緝三顆星出動、飛過來照著你；通緝解除就飛回去", () => {
+  const s = empty();
+  s.player.x = EAST_LANE.x;
+  s.player.y = EAST_LANE.y;
+  s.wanted = HELI_LEVEL - 1;
+  run(s, 5);
+  assert.equal(s.heli, null);
+  s.wanted = HELI_LEVEL;
+  const events = run(s, 1);
+  assert.ok(events.some((e) => e.type === "heli"));
+  assert.ok(s.heli);
+  assert.equal(heliSees(s), false, "剛起飛還沒飛到");
+  for (let i = 0; i < 600 && !heliSees(s); i++) {
+    s.calm = 0;
+    step(s, idle, []);
+    s.cars = [];
+  }
+  assert.ok(heliSees(s), "飛到頭上了");
+
+  // 被照著：通緝降得比較慢（要兩倍時間）
+  s.calm = 0;
+  for (let i = 0; i < 100; i++) {
+    step(s, idle, []);
+    s.cars = [];
+  }
+  assert.equal(s.calm, 50);
+
+  s.wanted = 0;
+  for (let i = 0; i < 900 && s.heli; i++) step(s, idle, []);
+  assert.equal(s.heli, null, "飛回警察局");
 });
