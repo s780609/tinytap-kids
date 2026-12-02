@@ -861,7 +861,8 @@ export default function RhythmGame() {
         ctx.fillRect(left - slot * 0.3 + 6, gy + gSize * 0.42, span + slot * 0.6 - 12, 2);
         guests.forEach((emoji, i) => {
           const a = fx.guests[i];
-          const x = left + (span * (i + 0.5)) / guests.length;
+          // 只有一位朋友時站在企鵝和貓咪中間，不要剛好疊在貓咪頭上
+          const x = left + span * (guests.length === 1 ? 0.25 : (i + 0.5) / guests.length);
           const rot = Math.sin(fx.time * 2.2 + i * 1.9) * 0.12 * amp;
           drawEmoji(ctx, emoji, x, gy + (a ? a.y : 0), gSize, rot);
         });
@@ -1163,7 +1164,6 @@ export default function RhythmGame() {
       }
     };
 
-    (window as unknown as Record<string, unknown>).__debug = { runRef, fxRef, geomRef }; // __DEBUG__
     let last = 0;
     const loop = (now: number) => {
       const canvas = canvasRef.current;
