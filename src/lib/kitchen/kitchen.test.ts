@@ -11,8 +11,23 @@ import {
   candleCount,
   clampToRegion,
   drawOrder,
+  GALLERY_MAX,
+  addCreation,
+  creationItems,
+  emptyStats,
+  getDish,
+  makeOrder,
+  orderStatus,
+  orderText,
+  parseGallery,
+  parseStats,
+  recordServe,
+  removeCreation,
+  thanksText,
+  toCreation,
+  wantCount,
 } from "./kitchen.ts";
-import type { Placed, Region, ToppingId } from "./kitchen.ts";
+import type { Creation, DishId, Order, Placed, Region, ToppingId } from "./kitchen.ts";
 import { parseMelody } from "../rhythm/music.ts";
 
 const R: Region = { cx: 100, cy: 100, rx: 60, ry: 20 };
@@ -86,4 +101,86 @@ test("生日快樂歌：3/4 拍弱起，一共 25 個音", () => {
   const beats = notes.reduce((s, n) => s + n.beats, 0);
   // 弱起 1 拍 + 7 小節 × 3 拍 + 最後一小節 3 拍
   assert.equal(beats, 1 + 7 * 3 + 3);
+});
+
+test("新料理：聖代與漢堡都在，getDish 找得到", () => {
+  assert.equal(getDish("sundae").title, "冰淇淋聖代");
+  assert.equal(getDish("burger").title, "漢堡");
+  assert.equal(new Set(DISHES.map((d) => d.id)).size, DISHES.length);
+  assert.throws(() => getDish("nope" as DishId));
+});
+
+test("點菜單：換客人換料理、想要的配料不重複也不是蠟燭，配料都在那道料理的盤子上", () => {
+  const state = { seed: 7 };
+  let prev: Order | null = null;
+  for (let served = 0; served < 300; served++) {
+    const o = makeOrder(state, served, prev);
+    const d = getDish(o.dish);
+    const tray = [...d.left, ...d.right, ...d.bottom];
+    assert.equal(o.want.length, wantCount(served));
+    assert.equal(new Set(o.want).size, o.want.length);
+    for (const id of o.want) {
+      assert.ok(tray.includes(id), `${d.title} 沒有 ${id}`);
+      assert.ok(!TOPPINGS[id].candle);
+    }
+    if (prev) {
+      assert.notEqual(o.customer, prev.customer);
+      assert.notEqual(o.dish, prev.dish);
+    }
+    prev = o;
+  }
+  assert.equal(wantCount(0), 2);
+  assert.equal(wantCount(4), 3);
+  // 同一個種子出一樣的單
+  assert.deepEqual(makeOrder({ seed: 3 }, 0), makeOrder({ seed: 3 }, 0));
+});
+
+test("orderStatus／orderText／thanksText", () => {
+  const o: Order = { customer: "bear", dish: "pancake", want: ["strawberry", "blueberry"] };
+  assert.equal(orderText(o), "我想要鬆餅，上面要有草莓和藍莓！");
+  assert.deepEqual(orderStatus(o, []), { have: [], missing: ["strawberry", "blueberry"], complete: false });
+  const some = [item("strawberry", 1), item("strawberry", 2), item("butter", 3)];
+  assert.deepEqual(orderStatus(o, some), { have: ["strawberry"], missing: ["blueberry"], complete: false });
+  assert.equal(thanksText(o, some), "謝謝你！好好吃！下次可以加藍莓喔！");
+  const all = [...some, item("blueberry", 4)];
+  assert.ok(orderStatus(o, all).complete);
+  assert.match(thanksText(o, all), /就是我想要的/);
+  const three: Order = { customer: "cat", dish: "pizza", want: ["corn", "olive", "ham"] };
+  assert.equal(orderText(three), "我想要披薩，上面要有玉米、橄欖和火腿！");
+});
+
+test("點餐紀錄：壞掉的資料用預設", () => {
+  let s = emptyStats();
+  s = recordServe(recordServe(s, true), false);
+  assert.deepEqual(s, { served: 2, perfect: 1 });
+  assert.deepEqual(parseStats(JSON.parse(JSON.stringify(s))), s);
+  assert.deepEqual(parseStats(null), emptyStats());
+  assert.deepEqual(parseStats({ served: "x", perfect: 3 }), { served: 0, perfect: 0 });
+  assert.deepEqual(parseStats({ served: 4.6, perfect: 9 }), { served: 4, perfect: 4 });
+});
+
+test("作品收藏：存了讀回來一樣、最多 24 個、壞掉的略過", () => {
+  const items = [item("cheese", 1, 90), { key: 2, topping: "pepperoni" as ToppingId, x: 101.234, y: 88.06, rot: 123.6, scale: 1.0567 }];
+  const c = toCreation(5, "pizza", items);
+  assert.deepEqual(c.items[1], ["pepperoni", 101.2, 88.1, 124, 1.06]);
+  const back = creationItems(c);
+  assert.equal(back.length, 2);
+  assert.equal(back[1].topping, "pepperoni");
+  assert.deepEqual(parseGallery(JSON.parse(JSON.stringify([c]))), [c]);
+
+  let list: Creation[] = [];
+  for (let i = 1; i <= 30; i++) list = addCreation(list, toCreation(i, "cake", items));
+  assert.equal(list.length, GALLERY_MAX);
+  assert.equal(list[0].id, 30, "新的在前面");
+  assert.equal(removeCreation(list, 30)[0].id, 29);
+
+  assert.deepEqual(parseGallery(null), []);
+  assert.deepEqual(parseGallery({}), []);
+  const bad = parseGallery([
+    { id: 1, dish: "nope", items: [["cheese", 1, 2, 3, 1]] },
+    { id: 2, dish: "pizza", items: [["nope", 1, 2, 3, 1]] },
+    { id: 3, dish: "pizza", items: [["cheese", 1, 2, 3, 1], ["olive", "x", 2, 3, 1]] },
+    "x",
+  ]);
+  assert.deepEqual(bad, [{ id: 3, dish: "pizza", items: [["cheese", 1, 2, 3, 1]] }]);
 });
