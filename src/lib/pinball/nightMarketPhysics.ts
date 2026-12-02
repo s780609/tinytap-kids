@@ -59,6 +59,8 @@ const SETTLE_SECONDS = 0.4;
 const STUCK_SECONDS = 0.8;
 const NUDGE_VX = 90;
 const NUDGE_VY = -120;
+/** 格子裡鋪著絨布：左右滾的速度每秒衰減這麼多，彈珠才不會在格子裡滾來滾去好幾秒才停 */
+const SLOT_FRICTION = 4;
 /** 幸運星釘被碰到的法向速度超過這個值就點亮（比「叮」的門檻低，輕輕擦過也算） */
 const STAR_HIT_MIN_SPEED = 20;
 
@@ -354,6 +356,8 @@ function substep(table: NightMarketTable, h: number, events: NightMarketEvent[])
 
   // 還在軌道裡（等發射、或力道不夠滑回來）不做靜止判定
   if (b.inLane) return;
+
+  if (b.y > SLOT_TOP_Y) b.vx *= Math.max(0, 1 - SLOT_FRICTION * h);
 
   const rest = table.rest;
   if (Math.hypot(b.x - rest.x, b.y - rest.y) > REST_DIST) {
