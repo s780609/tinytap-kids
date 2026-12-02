@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { audioManager } from "@/lib/audio/AudioManager";
 import { useSettings } from "@/lib/settings/SettingsContext";
 import { ANIMALS } from "@/components/svg/animals";
-import { SONGS } from "@/lib/rhythm/songs";
+import { ALL_SONGS } from "@/lib/rhythm/songs";
 import {
   KEYBOARD_HIGH,
   KEYBOARD_LOW,
@@ -23,8 +23,8 @@ const KEYS = buildKeys(KEYBOARD_LOW, KEYBOARD_HIGH);
 const WHITE_COUNT = KEYS.filter((k) => !k.black).length;
 const WHITE_PCT = 100 / WHITE_COUNT;
 const BLACK_PCT = WHITE_PCT * 0.6;
-/** 歌曲清單會變長：每一首都先配好鍵盤彈得到的音 */
-const PLAYABLE = playableSongs(SONGS, KEYBOARD_LOW, KEYBOARD_HIGH);
+/** 歌曲清單會變長：每一首都先配好鍵盤彈得到的音（只用一顆「唱歌」鈕輪流換，不會多出一堆按鈕） */
+const PLAYABLE = playableSongs(ALL_SONGS, KEYBOARD_LOW, KEYBOARD_HIGH);
 const NOTE_SYMBOLS = ["♪", "♫", "♩", "♬"];
 /** 自動彈奏比排程時間晚一點開始，讓第一個音也排得進去 */
 const DEMO_LEAD = 0.15;
@@ -71,12 +71,14 @@ export default function PianoGame() {
   /** 跟著彈：現在亮哪個鍵、彈到哪裡了 */
   const [target, setTarget] = useState<number | null>(null);
   const [progress, setProgress] = useState(0);
+  /** 「唱歌」鈕上現在是哪一首（PLAYABLE 的索引） */
+  const [songIndex, setSongIndex] = useState(0);
 
   const timbre = TIMBRES.find((t) => t.id === timbreId) ?? TIMBRES[0];
   const timbreRef = useRef<Timbre>(timbre);
   const modeRef = useRef<Mode>(mode);
   const guideRef = useRef<GuideState | null>(null);
-  const lastSongRef = useRef(PLAYABLE[0]?.song.id ?? "");
+  const songIndexRef = useRef(0);
 
   const keyBusRef = useRef<VoiceBus | null>(null);
   const demoBusRef = useRef<VoiceBus | null>(null);
@@ -161,7 +163,6 @@ export default function PianoGame() {
     demoBusRef.current?.stopAll();
     guideRef.current = null;
     setTarget(null);
-    lastSongRef.current = entry.song.id;
     modeRef.current = { kind: "demo", songId: entry.song.id };
     setMode(modeRef.current);
     setProgress(0);
@@ -180,14 +181,19 @@ export default function PianoGame() {
         );
       }
       const last = entry.notes[entry.notes.length - 1];
-      timersRef.current.push(setTimeout(goIdle, (last.time + last.duration + DEMO_LEAD) * 1000 + 300));
+      timersRef.current.push(
+        setTimeout(() => {
+          goIdle();
+          // 唱完了：鈕上換成下一首，再按就是新的歌
+          pickSong(songIndexRef.current + 1);
+        }, (last.time + last.duration + DEMO_LEAD) * 1000 + 300)
+      );
     });
   };
 
   const startGuide = (entry: PlayableSong) => {
     clearTimers();
     demoBusRef.current?.stopAll();
-    lastSongRef.current = entry.song.id;
     guideRef.current = createGuide(entry.notes.map((n) => n.midi));
     modeRef.current = { kind: "guide", songId: entry.song.id };
     setMode(modeRef.current);
@@ -225,9 +231,7 @@ export default function PianoGame() {
       KEYS.filter((k) => !k.black).forEach((k, i) => {
         timersRef.current.push(setTimeout(() => spawnFloat(k.midi, "★"), 150 + i * 70));
       });
-      const index = PLAYABLE.findIndex((p) => p.song.id === current.songId);
-      const next = PLAYABLE[(index + 1) % PLAYABLE.length];
-      timersRef.current.push(setTimeout(() => startGuide(next), 1800));
+      timersRef.current.push(setTimeout(() => startGuide(pickSong(songIndexRef.current + 1)), 1800));
     }
   };
 
@@ -275,16 +279,31 @@ export default function PianoGame() {
     });
   };
 
-  const chooseSong = (entry: PlayableSong) => {
-    const current = modeRef.current;
-    if (current.kind === "guide") {
-      startGuide(entry);
-    } else if (current.kind === "demo" && current.songId === entry.song.id) {
-      goIdle();
-    } else {
-      startDemo(entry);
-    }
+  /** 把「唱歌」鈕換到第 index 首（超過就從頭） */
+  const pickSong = (index: number): PlayableSong => {
+    const wrapped = ((index % PLAYABLE.length) + PLAYABLE.length) % PLAYABLE.length;
+    songIndexRef.current = wrapped;
+    setSongIndex(wrapped);
+    return PLAYABLE[wrapped];
+  };
+
+  /** 「唱歌」鈕：沒在唱就唱鈕上這首；正在唱或正在跟著彈，就換下一首 */
+  const nextSong = () => {
     audioManager.pop();
+    if (PLAYABLE.length === 0) return;
+    const current = modeRef.current;
+    if (current.kind === "idle") {
+      startDemo(pickSong(songIndexRef.current));
+    } else if (current.kind === "guide") {
+      startGuide(pickSong(songIndexRef.current + 1));
+    } else {
+      startDemo(pickSong(songIndexRef.current + 1));
+    }
+  };
+
+  const stopSong = () => {
+    audioManager.pop();
+    goIdle();
   };
 
   const toggleGuide = () => {
@@ -293,8 +312,7 @@ export default function PianoGame() {
       goIdle();
       return;
     }
-    const entry = PLAYABLE.find((p) => p.song.id === lastSongRef.current) ?? PLAYABLE[0];
-    if (entry) startGuide(entry);
+    if (PLAYABLE.length > 0) startGuide(pickSong(songIndexRef.current));
   };
 
   // 發聲匯流排、伴舞動物的搖擺；離開頁面或切到背景時全部停下來
@@ -340,6 +358,8 @@ export default function PianoGame() {
   const dancers = (DANCERS[timbre.id] ?? DANCERS.piano).map((name) => ANIMALS.find((a) => a.name === name) ?? ANIMALS[0]);
   const activeSong = mode.kind === "idle" ? null : mode.songId;
   const guiding = mode.kind === "guide";
+  const playing = mode.kind === "demo";
+  const shownSong = PLAYABLE[songIndex] ?? null;
 
   return (
     <div
@@ -370,11 +390,8 @@ export default function PianoGame() {
           })}
         </div>
 
-        {/* 跟著彈的開關、自動彈兒歌（歌多了可以左右滑） */}
-        <div
-          className="flex flex-wrap landscape:flex-nowrap items-center gap-2 px-3 landscape:px-1 landscape:pr-3 py-1 min-w-0 landscape:flex-1 landscape:overflow-x-auto"
-          style={{ touchAction: "pan-x", scrollbarWidth: "none" }}
-        >
+        {/* 跟著彈的開關、唱歌（每按一次換一首）、正在唱時的停止鈕 */}
+        <div className="flex items-center gap-2 px-3 landscape:px-1 py-1 h-14 shrink-0">
           <button
             type="button"
             aria-label="跟著亮起來的鍵彈"
@@ -388,29 +405,36 @@ export default function PianoGame() {
             <span className={`absolute -top-1 -right-1 text-base ${guiding ? "animate-bounce" : ""}`}>⭐</span>
           </button>
           <span className="shrink-0 w-px h-8 bg-[#F8BBD0]" />
-          {PLAYABLE.map((entry) => {
-            const { song } = entry;
-            const on = activeSong === song.id;
-            return (
-              <button
-                key={song.id}
-                type="button"
-                aria-label={song.title}
-                aria-pressed={on}
-                onClick={() => chooseSong(entry)}
-                className={`shrink-0 w-14 h-12 rounded-2xl flex flex-col items-center justify-center shadow-md active:scale-90 transition-transform ${
-                  on ? "bg-[#FFD54F] ring-4 ring-white" : "bg-white"
-                }`}
-              >
-                <span className={`text-2xl leading-none ${on && !guiding ? "animate-pulse" : ""}`}>
-                  {on && !guiding ? "⏹" : song.emoji}
-                </span>
-                <span className="mt-0.5 w-full px-0.5 text-[9px] leading-none font-black text-[#5D4037] truncate text-center">
-                  {song.title}
-                </span>
-              </button>
-            );
-          })}
+          {shownSong && (
+            <button
+              type="button"
+              aria-label={playing || guiding ? "換下一首" : `唱歌：${shownSong.song.title}`}
+              onClick={nextSong}
+              className={`relative shrink-0 w-[4.5rem] h-12 rounded-2xl flex flex-col items-center justify-center shadow-md active:scale-90 transition-transform ${
+                activeSong ? "bg-[#FFD54F] ring-4 ring-white" : "bg-white"
+              }`}
+            >
+              <span key={shownSong.song.id} className={`text-2xl leading-none ${playing ? "animate-pulse" : "animate-bounce-in"}`}>
+                {shownSong.song.emoji}
+              </span>
+              <span className="mt-0.5 w-full px-1 text-[9px] leading-none font-black text-[#5D4037] truncate text-center">
+                {shownSong.song.title}
+              </span>
+              <span className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-[#EC407A] text-white text-sm font-black flex items-center justify-center shadow">
+                {playing || guiding ? "»" : "♪"}
+              </span>
+            </button>
+          )}
+          {playing && (
+            <button
+              type="button"
+              aria-label="停止"
+              onClick={stopSong}
+              className="shrink-0 w-12 h-12 rounded-full bg-white flex items-center justify-center text-2xl leading-none shadow-md active:scale-90 transition-transform animate-bounce-in"
+            >
+              ⏹
+            </button>
+          )}
         </div>
       </div>
 
@@ -424,7 +448,7 @@ export default function PianoGame() {
               ref={(el) => {
                 dancerEls.current[i] = el;
               }}
-              className="h-full max-h-28 aspect-square origin-bottom animate-bounce-in [&>svg]:w-full [&>svg]:h-full"
+              className="h-full max-h-36 landscape:max-h-28 aspect-square origin-bottom animate-bounce-in [&>svg]:w-full [&>svg]:h-full"
             >
               <Animal />
             </div>

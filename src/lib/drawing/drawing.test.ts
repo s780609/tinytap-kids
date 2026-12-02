@@ -26,6 +26,7 @@ import {
   parseGallery,
   removeFromGallery,
   saveGallery,
+  addAndSave,
   type GalleryItem,
 } from "./gallery.ts";
 import { hexToRgb, hslToRgb, mixRgb, rainbowRgb, rgbCss } from "./color.ts";
@@ -280,6 +281,29 @@ test("saveGallery / loadGallery 來回一致；容量不夠時丟掉最舊的再
   assert.deepEqual(saveGallery(storage(1), items), [], "完全存不下也不會丟例外");
   const broken = { getItem: () => { throw new Error("SecurityError"); } };
   assert.deepEqual(loadGallery(broken), []);
+});
+
+test("addAndSave：存不下就丟最舊的；連新的那張都存不下時不動原本的畫", () => {
+  const store = new Map<string, string>();
+  const storage = (limit: number) => ({
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      if (v.length > limit) throw new Error("QuotaExceededError");
+      store.set(k, v);
+    },
+  });
+  const old = [item("b", 100), item("a", 100)];
+  saveGallery(storage(10000), old);
+  const r1 = addAndSave(storage(420), old, item("c", 100));
+  assert.equal(r1.saved, true);
+  assert.deepEqual(r1.items.map((i) => i.id), ["c", "b"]);
+  assert.deepEqual(loadGallery(storage(420)).map((i) => i.id), ["c", "b"]);
+
+  const huge = item("d", 5000);
+  const r2 = addAndSave(storage(420), r1.items, huge);
+  assert.equal(r2.saved, false);
+  assert.deepEqual(r2.items.map((i) => i.id), ["c", "b"]);
+  assert.deepEqual(loadGallery(storage(420)).map((i) => i.id), ["c", "b"], "原本的畫還在");
 });
 
 test("fitWithin / containRect", () => {

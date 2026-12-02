@@ -334,8 +334,209 @@ function drawMiniPig(ctx: CanvasRenderingContext2D, ox: number, oy: number, s: n
   ctx.restore();
 }
 
+/** 小鴨：浮在水上，頭朝左 */
+function drawDuck(ctx: CanvasRenderingContext2D, ox: number, oy: number, s: number) {
+  ctx.save();
+  ctx.translate(ox, oy);
+  ctx.scale(s, s);
+
+  // 身體
+  ctx.beginPath();
+  ctx.ellipse(225, 250, 105, 68, 0, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // 頭
+  ctx.beginPath();
+  ctx.arc(135, 145, 50, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // 扁扁的嘴巴
+  ctx.beginPath();
+  ctx.moveTo(88, 132);
+  ctx.quadraticCurveTo(48, 130, 42, 146);
+  ctx.quadraticCurveTo(50, 162, 90, 158);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(46, 146);
+  ctx.lineTo(86, 146);
+  ctx.stroke();
+
+  // 眼睛
+  ctx.beginPath();
+  ctx.arc(125, 130, 8, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // 翅膀
+  ctx.beginPath();
+  ctx.moveTo(185, 235);
+  ctx.bezierCurveTo(225, 190, 300, 200, 302, 240);
+  ctx.bezierCurveTo(285, 282, 220, 282, 185, 235);
+  ctx.stroke();
+
+  // 翹起來的尾巴
+  ctx.beginPath();
+  ctx.moveTo(320, 222);
+  ctx.lineTo(360, 192);
+  ctx.lineTo(332, 252);
+  ctx.stroke();
+
+  // 水波
+  ctx.beginPath();
+  ctx.moveTo(50, 330);
+  for (let x = 50; x < 350; x += 50) {
+    ctx.quadraticCurveTo(x + 12.5, 318, x + 25, 330);
+    ctx.quadraticCurveTo(x + 37.5, 342, x + 50, 330);
+  }
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+/** 烏龜：圓圓的殼，頭朝右 */
+function drawTurtle(ctx: CanvasRenderingContext2D, ox: number, oy: number, s: number) {
+  ctx.save();
+  ctx.translate(ox, oy);
+  ctx.scale(s, s);
+
+  // 殼（半圓頂）
+  ctx.beginPath();
+  ctx.ellipse(195, 255, 105, 95, 0, Math.PI, Math.PI * 2);
+  ctx.closePath();
+  ctx.stroke();
+
+  // 殼的花紋：中間一塊六角形，旁邊連出去
+  ctx.beginPath();
+  ctx.moveTo(170, 205);
+  ctx.lineTo(195, 188);
+  ctx.lineTo(220, 205);
+  ctx.lineTo(220, 235);
+  ctx.lineTo(170, 235);
+  ctx.closePath();
+  ctx.stroke();
+  for (const [x0, y0, x1, y1] of [
+    [170, 205, 125, 190],
+    [220, 205, 265, 190],
+    [170, 235, 130, 255],
+    [220, 235, 260, 255],
+    [195, 188, 195, 162],
+  ]) {
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x1, y1);
+    ctx.stroke();
+  }
+
+  // 殼的邊
+  ctx.beginPath();
+  ctx.moveTo(85, 255);
+  ctx.lineTo(305, 255);
+  ctx.quadraticCurveTo(315, 272, 298, 276);
+  ctx.lineTo(92, 276);
+  ctx.quadraticCurveTo(75, 272, 85, 255);
+  ctx.stroke();
+
+  // 頭
+  ctx.beginPath();
+  ctx.arc(340, 232, 32, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(350, 224, 5, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(346, 240, 10, Math.PI * 0.2, Math.PI * 0.8);
+  ctx.stroke();
+
+  // 四隻腳（看得到兩隻）
+  for (const x of [118, 248]) {
+    ctx.beginPath();
+    ctx.moveTo(x, 276);
+    ctx.lineTo(x, 310);
+    ctx.quadraticCurveTo(x, 320, x + 12, 320);
+    ctx.lineTo(x + 24, 320);
+    ctx.quadraticCurveTo(x + 36, 320, x + 36, 310);
+    ctx.lineTo(x + 36, 276);
+    ctx.stroke();
+  }
+
+  // 小尾巴
+  ctx.beginPath();
+  ctx.moveTo(88, 262);
+  ctx.lineTo(56, 274);
+  ctx.lineTo(86, 274);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+/** 蝸牛：捲捲的殼，觸角朝上 */
+function drawSnail(ctx: CanvasRenderingContext2D, ox: number, oy: number, s: number) {
+  ctx.save();
+  ctx.translate(ox, oy);
+  ctx.scale(s, s);
+
+  // 身體：貼在地上，右邊抬起來是頭
+  ctx.beginPath();
+  ctx.moveTo(62, 302);
+  ctx.quadraticCurveTo(62, 282, 100, 282);
+  ctx.lineTo(282, 282);
+  ctx.lineTo(282, 205);
+  ctx.quadraticCurveTo(282, 172, 312, 172);
+  ctx.quadraticCurveTo(342, 172, 342, 205);
+  ctx.lineTo(342, 272);
+  ctx.quadraticCurveTo(342, 308, 300, 308);
+  ctx.lineTo(80, 308);
+  ctx.quadraticCurveTo(62, 308, 62, 302);
+  ctx.stroke();
+
+  // 觸角和眼睛
+  ctx.beginPath();
+  ctx.moveTo(300, 176);
+  ctx.lineTo(290, 134);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(288, 126, 8, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(326, 176);
+  ctx.lineTo(338, 134);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(340, 126, 8, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // 微笑
+  ctx.beginPath();
+  ctx.arc(312, 212, 11, Math.PI * 0.2, Math.PI * 0.8);
+  ctx.stroke();
+
+  // 殼
+  ctx.beginPath();
+  ctx.arc(180, 200, 82, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // 殼上的漩渦：半徑慢慢變小的螺旋
+  ctx.beginPath();
+  const turns = 2.6;
+  const steps = 64;
+  for (let k = 0; k <= steps; k++) {
+    const t = k / steps;
+    const a = t * turns * Math.PI * 2;
+    const r = 66 * (1 - t) + 6;
+    const x = 180 + Math.cos(a) * r;
+    const y = 200 + Math.sin(a) * r;
+    if (k === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+  ctx.restore();
+}
+
 export const TRACE_TEMPLATES: TraceTemplate[] = [
   { name: "pony", label: "小馬", emoji: "🐴", draw: drawPony },
   { name: "rabbit", label: "兔子", emoji: "🐰", draw: drawRabbit },
   { name: "pig", label: "迷你豬", emoji: "🐷", draw: drawMiniPig },
+  { name: "duck", label: "小鴨", emoji: "🐤", draw: drawDuck },
+  { name: "turtle", label: "烏龜", emoji: "🐢", draw: drawTurtle },
+  { name: "snail", label: "蝸牛", emoji: "🐌", draw: drawSnail },
 ];

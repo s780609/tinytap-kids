@@ -86,6 +86,28 @@ export function saveGallery(storage: WriteStorage, items: GalleryItem[]): Galler
   }
 }
 
+/**
+ * 把新的一張放到最前面再存：存不下就丟掉最舊的；連新的這張自己都存不下時什麼都不寫，
+ * 原本存的畫保持原樣（saved 為 false）。
+ */
+export function addAndSave(
+  storage: WriteStorage,
+  items: GalleryItem[],
+  item: GalleryItem,
+  max = GALLERY_MAX
+): { items: GalleryItem[]; saved: boolean } {
+  let list = addToGallery(items, item, max);
+  while (list.length > 0) {
+    try {
+      storage.setItem(GALLERY_KEY, JSON.stringify(list));
+      return { items: list, saved: true };
+    } catch {
+      list = list.slice(0, -1);
+    }
+  }
+  return { items, saved: false };
+}
+
 /** 等比例縮到長邊不超過 maxSide（不放大），回傳整數大小。 */
 export function fitWithin(w: number, h: number, maxSide: number): { w: number; h: number } {
   const k = Math.min(1, maxSide / Math.max(w, h));

@@ -513,7 +513,8 @@ function stepHolds(world: World) {
   for (const hold of world.holds) {
     hold.ticks++;
     let b = world.balloons.find((it) => it.id === hold.balloon) ?? null;
-    if (!b && hold.balloon === null && hold.ticks === HOLD_TICKS && world.balloons.length < world.target + 10) {
+    // 慶祝時場上氣球很多，先等一下，有空位就馬上吹出來（不會按了沒反應）
+    if (!b && hold.balloon === null && hold.ticks >= HOLD_TICKS && world.balloons.length < world.target + 10) {
       b = spawnBalloon(world, "normal");
       b.shape = "round";
       b.r = world.base * 0.35;
@@ -526,7 +527,7 @@ function stepHolds(world: World) {
     b.bx = hold.x;
     b.x = hold.x;
     b.y = hold.y - b.r * 0.9;
-    if ((hold.ticks - HOLD_TICKS) % 14 === 0) {
+    if (b.age % 14 === 0) {
       world.events.push({ type: "puff", level: clamp(b.r / limit, 0, 1) });
     }
     if (b.r >= limit) {

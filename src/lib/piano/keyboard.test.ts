@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  ANIMAL_KEYS,
   KEYBOARD_HIGH,
   KEYBOARD_LOW,
   RAINBOW,
@@ -75,17 +74,6 @@ test("songsInRange 只留下所有音都在鍵盤上的兒歌，且至少有小�
   }
   // 兩隻老虎有 G3，不在鍵盤上
   assert.ok(!inRange.some((s) => s.id === "tigers"));
-});
-
-test("動物鍵盤：6 隻動物由低到高，聲音檔不重複", () => {
-  assert.equal(ANIMAL_KEYS.length, 6);
-  const midis = ANIMAL_KEYS.map((k) => k.midi);
-  assert.deepEqual(midis, [...midis].sort((a, b) => a - b));
-  assert.equal(new Set(midis).size, 6);
-  assert.equal(new Set(ANIMAL_KEYS.map((k) => k.sound)).size, 6);
-  for (const k of ANIMAL_KEYS) {
-    assert.match(k.sound, /^\/sounds\/animals\/\w+\.mp3$/);
-  }
 });
 
 test("animalRate：C4 原速、高八度兩倍、每半音 2^(1/12)", () => {

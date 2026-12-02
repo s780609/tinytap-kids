@@ -44,7 +44,13 @@ export const LEVELS = [
   { label: "🐣 4 片", cols: 2, rows: 2 },
   { label: "🦕 6 片", cols: 3, rows: 2 },
   { label: "🦖 8 片", cols: 4, rows: 2 },
+  // 下面兩種是給大一點的小朋友挑戰的，要自己選
+  { label: "🦴 12 片", cols: 4, rows: 3 },
+  { label: "🌋 16 片", cols: 4, rows: 4 },
 ];
+
+/** 第一次進來的難度：8 片（跟原本一樣） */
+export const DEFAULT_LEVEL = 2;
 
 export interface Rect {
   x: number;
@@ -81,19 +87,38 @@ export interface PuzzleLayout {
 
 /** 有榫頭時，托盤上的碎片縮小成這個比例（拿起來就恢復原大），拼板才不會被擠小 */
 export const TRAY_SCALE = 0.75;
+/** 碎片很多（12 片以上）時托盤上縮得更小，拼板才不會被擠得太小 */
+export const TRAY_SCALE_MANY = 0.6;
+
+/** 托盤上碎片縮小的比例：沒有榫頭不縮，碎片多的縮更小 */
+export function trayScaleFor(n: number, tabs: boolean): number {
+  if (!tabs) return 1;
+  return n >= 12 ? TRAY_SCALE_MANY : TRAY_SCALE;
+}
 
 /**
  * 在 w×h 的區域裡擺一塊正方形拼板和放碎片的托盤（碎片跟拼板上的格子一樣大）。
  * 托盤放在拼板下方或右邊、排成幾欄都試一遍，挑拼板最大的那種。
- * tabs 為 true 時碎片四周會凸出榫頭（最多 margin），托盤上的碎片縮成 TRAY_SCALE，間距也把榫頭算進去。
+ * tabs 為 true 時碎片四周會凸出榫頭（最多 margin），托盤上的碎片縮成 trayScaleFor()，間距也把榫頭算進去。
+ * spin 為 true 時（轉轉模式）碎片會轉 90 度，托盤上每格留成正方形，碎片置中，轉到哪個方向都不會壓到旁邊。
  */
-export function layoutPuzzle(w: number, h: number, cols: number, rows: number, gap = 12, tabs = false): PuzzleLayout {
+export function layoutPuzzle(
+  w: number,
+  h: number,
+  cols: number,
+  rows: number,
+  gap = 12,
+  tabs = false,
+  spin = false
+): PuzzleLayout {
   const n = cols * rows;
-  const ts = tabs ? TRAY_SCALE : 1;
+  const ts = trayScaleFor(n, tabs);
   // 一片在托盤上佔的寬高（以拼板邊長為 1）
   const e = tabs ? TAB * TAB_REACH * Math.min(1 / cols, 1 / rows) : 0;
-  const fw = (1 / cols + 2 * e) * ts;
-  const fh = (1 / rows + 2 * e) * ts;
+  const pw = (1 / cols + 2 * e) * ts;
+  const ph = (1 / rows + 2 * e) * ts;
+  const fw = spin ? Math.max(pw, ph) : pw;
+  const fh = spin ? Math.max(pw, ph) : ph;
   let best = { size: 0, side: "bottom" as "bottom" | "right", k: n };
   for (let k = 1; k <= n; k++) {
     const r = Math.ceil(n / k);
@@ -135,7 +160,11 @@ export function layoutPuzzle(w: number, h: number, cols: number, rows: number, g
     // 最後一排沒排滿時置中
     const inRow = Math.min(k, n - row * k);
     const rowX = trayX + (trayW - (inRow * footW + (inRow - 1) * gap)) / 2;
-    tray.push({ x: rowX + (i % k) * (footW + gap) + margin * ts, y: trayY + row * (footH + gap) + margin * ts });
+    // 碎片放在這一格的正中間（只有轉轉模式的正方形格子會有空隙）
+    tray.push({
+      x: rowX + (i % k) * (footW + gap) + (footW - pw * size) / 2 + margin * ts,
+      y: trayY + row * (footH + gap) + (footH - ph * size) / 2 + margin * ts,
+    });
   }
 
   const slot = (i: number): Point => ({
@@ -146,10 +175,40 @@ export function layoutPuzzle(w: number, h: number, cols: number, rows: number, g
   return { board, cellW, cellH, margin, trayScale: ts, tray, slot };
 }
 
-/** 碎片（左上角 x,y）的中心有沒有落在那一格裡 */
-export function isNearSlot(x: number, y: number, slotX: number, slotY: number, cellW: number, cellH: number): boolean {
-  return Math.abs(x - slotX) <= cellW / 2 && Math.abs(y - slotY) <= cellH / 2;
+/**
+ * 碎片（左上角 x,y）的中心有沒有落在那一格裡。
+ * minReach（px）：格子很小時（12、16 片）至少放寬到這麼遠，小手不用放得那麼準。
+ */
+export function isNearSlot(
+  x: number,
+  y: number,
+  slotX: number,
+  slotY: number,
+  cellW: number,
+  cellH: number,
+  minReach = 0
+): boolean {
+  return Math.abs(x - slotX) <= Math.max(cellW / 2, minReach) && Math.abs(y - slotY) <= Math.max(cellH / 2, minReach);
 }
+
+/** 拖曳時離正確位置這麼近（以格子大小為 1）就亮起那一格，告訴小朋友「放這裡」 */
+export const HINT_REACH = 0.9;
+
+// ---------- 轉轉模式 ----------
+
+/** 每片轉了幾個 90 度（順時針 0～3）；至少一半的碎片是歪的 */
+export function randomTurns(n: number, rand: () => number = Math.random): number[] {
+  const turns = Array.from({ length: n }, () => Math.floor(rand() * 4));
+  // 不夠歪就從前面開始把正的碎片轉一下
+  const need = Math.ceil(n / 2);
+  for (let i = 0; i < n && turns.filter((t) => t !== 0).length < need; i++) {
+    if (turns[i] === 0) turns[i] = 1 + Math.floor(rand() * 3);
+  }
+  return turns;
+}
+
+/** 點一下：順時針再轉 90 度 */
+export const turnOnce = (t: number) => (t + 1) % 4;
 
 /** 0..n-1 打亂的順序（不會剛好照原順序，托盤才不會一眼就是答案） */
 export function shuffledOrder(n: number, rand: () => number = Math.random): number[] {

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { audioManager } from "@/lib/audio/AudioManager";
 import { useSettings } from "@/lib/settings/SettingsContext";
 import { ANIMALS } from "@/components/svg/animals";
-import { SONGS } from "@/lib/rhythm/songs";
+import { ALL_SONGS } from "@/lib/rhythm/songs";
 import { animalRate, type DemoNote } from "@/lib/piano/keyboard";
 import { ANIMAL_SETS, chorusNotes, type AnimalSet, type AnimalSetKey } from "@/lib/piano/animalSets";
 import { VoiceBus, withAudio, type VoiceHandle } from "./babyAudio";
@@ -22,7 +22,7 @@ const MAX_FLOATS = 12;
 const NOTE_SYMBOLS = ["♪", "♫", "♩", "♬"];
 
 /** 歌曲清單會變長：每一首的合唱譜先配好，旋律寫壞的跳過 */
-const CHORUSES: DemoNote[][] = SONGS.flatMap((song) => {
+const CHORUSES: DemoNote[][] = ALL_SONGS.flatMap((song) => {
   try {
     const notes = chorusNotes(song, CHORUS_BEATS);
     return notes.length > 0 ? [notes] : [];
@@ -116,9 +116,10 @@ export default function AnimalKeyboardGame() {
   /** 叫一聲；手指還按著的話，叫完再叫（動物一直唱） */
   const singWhileHeld = (key: AnimalSetKey) => {
     stopRepeat(key.midi);
+    // 畫面先跳出來，不等聲音（聲音還沒解鎖也有反應）
+    showStar(key);
     withAudio((ctx) => {
       const handle = sing(key);
-      showStar(key);
       const wait = handle ? Math.max(0.25, handle.end - ctx.currentTime) : 1;
       repeatRef.current.set(
         key.midi,

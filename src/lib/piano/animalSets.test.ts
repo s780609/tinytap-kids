@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ANIMAL_SCALE, ANIMAL_SETS, chorusNotes, nearestAnimalKey, voiceForAnimal } from "./animalSets.ts";
-import { ANIMAL_KEYS, demoNotes } from "./keyboard.ts";
+import { demoNotes } from "./keyboard.ts";
 import { SONGS, type Song } from "../rhythm/songs.ts";
 
 test("三組動物，每組八隻剛好是一個八度的 Do 到高音 Do", () => {
@@ -25,7 +25,14 @@ test("第一組的前六隻跟原本的動物鍵盤一樣：同樣的錄音、�
   const first = ANIMAL_SETS[0].keys.slice(0, 6);
   assert.deepEqual(
     first.map((k) => [k.midi, k.name, "sample" in k.voice ? k.voice.sample : null]),
-    ANIMAL_KEYS.map((k) => [k.midi, k.name, k.sound])
+    [
+      [60, "大象", "/sounds/animals/elephant.mp3"],
+      [62, "牛", "/sounds/animals/cow.mp3"],
+      [64, "獅子", "/sounds/animals/lion.mp3"],
+      [65, "狗狗", "/sounds/animals/dog.mp3"],
+      [67, "貓咪", "/sounds/animals/cat.mp3"],
+      [69, "鴨子", "/sounds/animals/duck.mp3"],
+    ]
   );
 });
 

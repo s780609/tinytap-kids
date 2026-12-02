@@ -297,6 +297,21 @@ test("一直按著吹到最大會砰一聲爆掉，也算戳破一顆", () => {
   assert.ok(world.balloons[0].r < maxInflate(world));
 });
 
+test("場上氣球太多時按著不放，一有空位就吹出氣球", () => {
+  const world = createWorld(W, H, 45, 6);
+  world.target = 0;
+  // 慶祝時衝上來的小氣球塞滿畫面
+  while (world.balloons.length < 12) world.balloons.push({ ...world.balloons[0], id: world.nextId++, y: -1e6 });
+  world.balloons.forEach((b) => (b.rise = b.vy = 0));
+  pointerDown(world, 1, 200, 400);
+  run(world, HOLD_TICKS + 5);
+  assert.ok(!world.balloons.some((b) => b.holder === 1));
+  // 飄走了一些：馬上就吹出來
+  world.balloons.splice(0, 6);
+  run(world, 2);
+  assert.ok(world.balloons.some((b) => b.holder === 1));
+});
+
 test("怎麼亂拍粒子都不會超過上限", () => {
   const world = createWorld(W, H, 47, 6);
   for (let i = 0; i < 1500; i++) {

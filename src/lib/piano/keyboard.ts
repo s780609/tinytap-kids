@@ -1,5 +1,6 @@
 /**
  * 寶寶鋼琴與動物鍵盤的鍵盤配置、示範兒歌時間表（純函式，方便測試）。
+ * 動物鍵盤的動物在 animalSets.ts。
  */
 
 import { parseMelody } from "../rhythm/music.ts";
@@ -132,24 +133,6 @@ export function playableSongs(songs: Song[], low: number, high: number): Playabl
   }
   return out;
 }
-
-export interface AnimalKey {
-  midi: number;
-  emoji: string;
-  name: string;
-  sound: string;
-  color: string;
-}
-
-/** 動物鍵盤：體型大的叫低音、小的叫高音（Do Re Mi Fa Sol La） */
-export const ANIMAL_KEYS: AnimalKey[] = [
-  { midi: 60, emoji: "🐘", name: "大象", sound: "/sounds/animals/elephant.mp3", color: "#90A4AE" },
-  { midi: 62, emoji: "🐮", name: "牛", sound: "/sounds/animals/cow.mp3", color: "#A1887F" },
-  { midi: 64, emoji: "🦁", name: "獅子", sound: "/sounds/animals/lion.mp3", color: "#FFB74D" },
-  { midi: 65, emoji: "🐶", name: "狗狗", sound: "/sounds/animals/dog.mp3", color: "#81C784" },
-  { midi: 67, emoji: "🐱", name: "貓咪", sound: "/sounds/animals/cat.mp3", color: "#F48FB1" },
-  { midi: 69, emoji: "🦆", name: "鴨子", sound: "/sounds/animals/duck.mp3", color: "#4FC3F7" },
-];
 
 /** 叫聲的播放速度：C4 原速，每高一個半音快 2^(1/12) 倍 */
 export function animalRate(midi: number, baseMidi = KEYBOARD_LOW): number {

@@ -28,7 +28,7 @@ import {
 import {
   GALLERY_MAX,
   GALLERY_THUMB_SIDE,
-  addToGallery,
+  addAndSave,
   containRect,
   fitWithin,
   loadGallery,
@@ -143,7 +143,8 @@ export default function DrawingBoard() {
   const [panel, setPanel] = useState<Panel>(null);
   const [historyState, setHistoryState] = useState({ undo: false, redo: false });
   const [gallery, setGallery] = useState<GalleryItem[]>([]);
-  const [savedThumb, setSavedThumb] = useState<string | null>(null);
+  /** 存檔後跳出來的提示：存好了（附縮圖），或是存不下 */
+  const [toast, setToast] = useState<{ thumb: string | null; text: string } | null>(null);
 
   const geomRef = useRef<Geometry | null>(null);
   /**
@@ -630,16 +631,23 @@ export default function DrawingBoard() {
       h: size.h,
       data,
     };
-    const saved = saveGallery(
+    const result = addAndSave(
       window.localStorage,
-      addToGallery(loadGallery(window.localStorage), item, GALLERY_MAX)
+      loadGallery(window.localStorage),
+      item,
+      GALLERY_MAX
     );
-    setGallery(saved);
+    setGallery(result.items);
     setPanel(null);
-    setSavedThumb(data);
+    setToast(
+      result.saved
+        ? { thumb: data, text: "💾 存好了！" }
+        : { thumb: null, text: "放不下了，可以按 ⬇️ 下載" }
+    );
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = setTimeout(() => setSavedThumb(null), 1800);
-    audioManager.success();
+    toastTimerRef.current = setTimeout(() => setToast(null), result.saved ? 1800 : 2600);
+    if (result.saved) audioManager.success();
+    else audioManager.pop();
   };
 
   const openGallery = () => {
@@ -747,12 +755,14 @@ export default function DrawingBoard() {
           <div className="absolute inset-y-0 left-1/2 border-l-2 border-dashed border-sky-300/70 pointer-events-none" />
         )}
         {/* 存好了：縮圖跳出來一下 */}
-        {savedThumb && (
+        {toast && (
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
             <div className="bg-white rounded-3xl shadow-2xl p-3 flex flex-col items-center gap-2 animate-bounce-in">
-              {/* eslint-disable-next-line @next/next/no-img-element -- data URL 縮圖，不需要 next/image 最佳化 */}
-              <img src={savedThumb} alt="" className="max-w-40 max-h-40 rounded-xl border border-gray-200" />
-              <div className="font-bold text-gray-700">💾 存好了！</div>
+              {toast.thumb && (
+                // eslint-disable-next-line @next/next/no-img-element -- data URL 縮圖，不需要 next/image 最佳化
+                <img src={toast.thumb} alt="" className="max-w-40 max-h-40 rounded-xl border border-gray-200" />
+              )}
+              <div className="font-bold text-gray-700">{toast.text}</div>
             </div>
           </div>
         )}

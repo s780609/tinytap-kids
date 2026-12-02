@@ -1,6 +1,21 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ART_SIZE, DINOS, LEVELS, isNearSlot, layoutPuzzle, makeEdges, piecePath, pieceRect, shuffledOrder } from "./puzzle.ts";
+import {
+  ART_SIZE,
+  DEFAULT_LEVEL,
+  DINOS,
+  LEVELS,
+  TRAY_SCALE,
+  isNearSlot,
+  layoutPuzzle,
+  makeEdges,
+  piecePath,
+  pieceRect,
+  randomTurns,
+  shuffledOrder,
+  trayScaleFor,
+  turnOnce,
+} from "./puzzle.ts";
 
 /** 簡單的可重現亂數（LCG） */
 const seeded = (seed: number) => () => {
@@ -28,11 +43,20 @@ test("十二隻恐龍，代號、名字與顏色都不重複", () => {
   assert.equal(new Set(DINOS.map((d) => d.color)).size, 12);
 });
 
-test("難度有 4 片、6 片與 8 片三種", () => {
+test("難度有 4、6、8 片，加上可選的 12、16 片；預設還是 8 片", () => {
   assert.deepEqual(
     LEVELS.map((l) => l.cols * l.rows),
-    [4, 6, 8]
+    [4, 6, 8, 12, 16]
   );
+  assert.equal(LEVELS[DEFAULT_LEVEL].cols * LEVELS[DEFAULT_LEVEL].rows, 8);
+});
+
+test("托盤縮小比例：沒有榫頭不縮，8 片以內跟原本一樣，12 片以上縮更小", () => {
+  assert.equal(trayScaleFor(8, false), 1);
+  assert.equal(trayScaleFor(4, true), TRAY_SCALE);
+  assert.equal(trayScaleFor(8, true), TRAY_SCALE);
+  assert.ok(trayScaleFor(12, true) < TRAY_SCALE);
+  assert.ok(trayScaleFor(16, true) < TRAY_SCALE);
 });
 
 test("pieceRect 切出來的每一片剛好拼滿整張圖、不重疊", () => {
@@ -55,10 +79,10 @@ for (const [label, w, h] of [
   ["橫拿手機", 800, 360],
   ["平板", 1024, 700],
 ] as const) {
-  for (const { cols, rows } of LEVELS) for (const tabs of [false, true]) {
-    test(`layoutPuzzle（${label}、${cols * rows} 片${tabs ? "、有榫頭" : ""}）：拼板和托盤都在畫面內、互不重疊`, () => {
+  for (const { cols, rows } of LEVELS) for (const [tabs, spin] of [[false, false], [true, false], [true, true]]) {
+    test(`layoutPuzzle（${label}、${cols * rows} 片${tabs ? "、有榫頭" : ""}${spin ? "、轉轉模式" : ""}）：拼板和托盤都在畫面內、互不重疊`, () => {
       const n = cols * rows;
-      const L = layoutPuzzle(w, h, cols, rows, 12, tabs);
+      const L = layoutPuzzle(w, h, cols, rows, 12, tabs, spin);
       const board = { x: L.board.x, y: L.board.y, w: L.board.size, h: L.board.size };
       assert.ok(inside(board, w, h), "拼板超出畫面");
       assert.ok(L.board.size >= Math.min(w, h) * 0.4, `拼板太小：${L.board.size}`);
@@ -70,7 +94,15 @@ for (const [label, w, h] of [
       // 托盤上每片（縮小後）連同凸出去的榫頭
       const t = L.trayScale;
       const m = L.margin * t;
-      const slots = L.tray.map((p) => ({ x: p.x - m, y: p.y - m, w: L.cellW * t + 2 * m, h: L.cellH * t + 2 * m }));
+      // 轉轉模式：碎片繞中心轉 90 度也要放得下，所以用較長的那一邊圍成正方形
+      const slots = L.tray.map((p) => {
+        const pw = L.cellW * t + 2 * m;
+        const ph = L.cellH * t + 2 * m;
+        const cx = p.x - m + pw / 2;
+        const cy = p.y - m + ph / 2;
+        const s = spin ? Math.max(pw, ph) : 0;
+        return spin ? { x: cx - s / 2, y: cy - s / 2, w: s, h: s } : { x: p.x - m, y: p.y - m, w: pw, h: ph };
+      });
       for (const s of slots) {
         assert.ok(inside(s, w, h), "托盤格超出畫面");
         assert.ok(!overlaps(s, board), "托盤格壓到拼板");
@@ -98,6 +130,33 @@ test("isNearSlot：碎片中心落在正確那一格裡才算放對", () => {
   assert.ok(isNearSlot(49, -39, 0, 0, 100, 80));
   assert.ok(!isNearSlot(51, 0, 0, 0, 100, 80));
   assert.ok(!isNearSlot(0, 41, 0, 0, 100, 80));
+});
+
+test("isNearSlot：格子很小時至少放寬到 minReach", () => {
+  // 格子 40×40，一般只容許 20px
+  assert.ok(!isNearSlot(30, 0, 0, 0, 40, 40));
+  assert.ok(isNearSlot(30, -30, 0, 0, 40, 40, 32));
+  assert.ok(!isNearSlot(33, 0, 0, 0, 40, 40, 32));
+  // 格子夠大時 minReach 不影響
+  assert.ok(!isNearSlot(51, 0, 0, 0, 100, 80, 32));
+});
+
+test("randomTurns：每片 0～3，至少一半是歪的；turnOnce 轉四次回到原位", () => {
+  const rand = seeded(11);
+  for (const n of [4, 6, 8, 12, 16]) {
+    for (let t = 0; t < 30; t++) {
+      const turns = randomTurns(n, rand);
+      assert.equal(turns.length, n);
+      for (const v of turns) assert.ok(Number.isInteger(v) && v >= 0 && v <= 3);
+      assert.ok(turns.filter((v) => v !== 0).length >= Math.ceil(n / 2));
+    }
+  }
+  // 亂數一直給 0 也會轉
+  assert.ok(randomTurns(4, () => 0).filter((v) => v !== 0).length >= 2);
+  let v = 3;
+  for (let i = 0; i < 4; i++) v = turnOnce(v);
+  assert.equal(v, 3);
+  assert.equal(turnOnce(3), 0);
 });
 
 test("shuffledOrder 是 0..n-1 的排列，而且不會剛好照順序", () => {

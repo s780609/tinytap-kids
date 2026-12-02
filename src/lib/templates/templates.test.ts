@@ -79,6 +79,7 @@ test("模板的名稱不重複，都有標籤和圖示", () => {
   assert.ok(TRACE_TEMPLATES.every((t) => (t.kind ?? "trace") === "trace"));
   assert.ok(COLORING_TEMPLATES.every((t) => t.kind === "color"));
   assert.ok(COLORING_TEMPLATES.length >= 6);
+  assert.ok(TRACE_TEMPLATES.length >= 6);
 });
 
 test("每個模板都畫在 0～400 的範圍內、只用線條，而且 save / restore 成對", () => {
