@@ -202,7 +202,6 @@ export default function PacmanGame() {
     startingRef.current = false;
     const g = createGame(DIFFICULTIES[diff], Date.now());
     gameRef.current = g;
-    (window as unknown as { __debug: unknown }).__debug = g; // TEMP-DEBUG
     bestAtStartRef.current = progressStore.get()[diff];
     accRef.current = 0;
     hudKeyRef.current = "";

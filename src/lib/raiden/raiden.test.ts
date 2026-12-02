@@ -302,7 +302,7 @@ test("俯衝機：降下來瞄準一會兒，再朝玩家當時的位置直衝",
   const e = addPath(s, "diver", { type: "dive", x: 180, y: 60, wait: 30 });
   e.hp = 999; // 不要被自動連射打掉
   run(s, DIVE_ENTER + 29);
-  assert.ok(!e.dash);
+  assert.equal(e.dash ?? null, null);
   assert.deepEqual([e.x, e.y], [180, 60]);
   run(s, 1);
   assert.ok(e.dash);
