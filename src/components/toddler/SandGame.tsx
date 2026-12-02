@@ -8,7 +8,9 @@ import {
   clearWall,
   createSandGrid,
   displace,
+  EMPTY,
   fillPacked,
+  kindOf,
   LOOSE,
   makeRegion,
   markAll,
@@ -44,6 +46,14 @@ import {
   type Toy,
   type ToyKind,
 } from "@/lib/sand/sandToys";
+import {
+  createWave,
+  stepWave,
+  waveCol,
+  waveFront,
+  waveRising,
+  type Wave,
+} from "@/lib/sand/sandWave";
 import {
   drawCloud,
   drawCrab,
@@ -254,6 +264,26 @@ const skyLayout = (g: Geometry) => ({
   ],
 });
 
+/** 海浪按鈕的圖示：捲起來的浪 */
+function WaveIcon() {
+  return (
+    <svg width="26" height="22" viewBox="0 0 26 22" fill="none">
+      <path
+        d="M1 17c3 0 4-2 6-2s3 2 6 2 4-2 6-2 3 2 6 2v4H1z"
+        fill="#4FC3F7"
+      />
+      <path
+        d="M3 16C4 8 10 3 16 4c4 .7 6 4 4 6-1.5 1.5-4 .5-4-1.5 0-1 .8-1.6 1.6-1.4"
+        stroke="#1E88E5"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+      />
+      <circle cx="21" cy="14" r="1.4" fill="#fff" />
+      <circle cx="8" cy="13" r="1.2" fill="#fff" />
+    </svg>
+  );
+}
+
 /** 工具列上用 Canvas 畫的小圖示（裝飾和螃蟹跟沙盤裡長得一樣） */
 function SpriteIcon({ sprite }: { sprite: ToyKind | "crab" }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -293,6 +323,9 @@ export default function SandGame() {
   const crabsRef = useRef<Crab[]>([]);
   const sparklesRef = useRef<Sparkle[]>([]);
   const weatherRef = useRef({ sunny: 0, rain: [0, 0] });
+  /** 正在打上來或退回去的海浪；下一道浪從另一邊來 */
+  const waveRef = useRef<Wave | null>(null);
+  const waveDirRef = useRef<1 | -1>(1);
   const nextIdRef = useRef(1);
   const lastSoundRef = useRef(0);
   const animRef = useRef<number | null>(null);
@@ -321,6 +354,7 @@ export default function SandGame() {
     ];
     sparklesRef.current = [];
     weatherRef.current = { sunny: 0, rain: [0, 0] };
+    waveRef.current = null;
     clearRegion(simRef.current);
     markAll(simRef.current, f);
     clearRegion(drawnRef.current);
@@ -553,6 +587,18 @@ export default function SandGame() {
       let poured = 0;
       let rained = 0;
       const sim = simRef.current;
+      const wave = waveRef.current;
+      if (wave) {
+        // 浪頭經過的螃蟹會跳起來往前跑
+        if (waveRising(wave)) {
+          const frontCol = waveCol(f, wave, waveFront(f, wave));
+          for (const crab of crabsRef.current) {
+            if (crab.hurry === 0 && Math.abs(crab.col - frontCol) < 4) pokeCrab(crab, wave.dir);
+          }
+          if (tickCount % 20 === 0) playSound(now, 200, "bubble");
+        }
+        if (!stepWave(f, wave, Math.random, sim)) waveRef.current = null;
+      }
       for (let k = 0; k < STEPS_PER_TICK; k++) {
         if (pouring) {
           for (const p of fingers.values()) {
@@ -751,6 +797,26 @@ export default function SandGame() {
         );
       }
 
+      // 浪花：浪頭最上面一圈白白的泡泡
+      const wave = waveRef.current;
+      if (wave && waveRising(wave)) {
+        const front = waveFront(f, wave);
+        ctx.fillStyle = "rgba(255,255,255,0.85)";
+        ctx.beginPath();
+        for (let d = Math.max(0, front - 5); d <= front && d < f.cols; d++) {
+          const c = waveCol(f, wave, d);
+          let r = 0;
+          while (r < f.rows && f.cells[r * f.cols + c] === EMPTY) r++;
+          if (r >= f.rows || kindOf(f.cells[r * f.cols + c]) !== WATER) continue;
+          const x = cellX(g, c);
+          const y = g.gridTop + r * CELL;
+          const rad = 2.5 + ((d * 7 + Math.floor(t * 12)) % 3);
+          ctx.moveTo(x + rad, y);
+          ctx.arc(x, y, rad, 0, Math.PI * 2);
+        }
+        ctx.fill();
+      }
+
       // 沙盤木邊
       ctx.fillStyle = "#8D6E63";
       ctx.beginPath();
@@ -894,6 +960,15 @@ export default function SandGame() {
     fingersRef.current.delete(e.pointerId);
   };
 
+  /** 海浪：從沙盤的一邊打上來再退回去，每次換一邊 */
+  const handleWave = () => {
+    if (waveRef.current || !gridRef.current) return;
+    waveRef.current = createWave(waveDirRef.current);
+    waveDirRef.current = waveDirRef.current === 1 ? -1 : 1;
+    audioManager.init();
+    audioManager.whoosh();
+  };
+
   const handleReset = () => {
     const f = gridRef.current;
     if (!f) return;
@@ -937,9 +1012,9 @@ export default function SandGame() {
         />
       </div>
 
-      {/* 直向兩排各 8 個、橫向一排 16 個，全部看得到不用捲 */}
+      {/* 直向兩排（9 + 8 個）、橫向一排 17 個，全部看得到不用捲 */}
       <div className="shrink-0 bg-white shadow-[0_-2px_10px_rgba(0,0,0,0.1)] px-2 pt-2 pb-3">
-        <div className="grid grid-cols-8 landscape:grid-cols-[repeat(16,minmax(0,1fr))] gap-1 max-w-4xl mx-auto">
+        <div className="grid grid-cols-9 landscape:grid-cols-[repeat(17,minmax(0,1fr))] gap-1 max-w-4xl mx-auto">
           {toolBtn("hand", mode.kind === "hand", "👆", "推沙", () =>
             selectMode({ kind: "hand" })
           )}
@@ -949,6 +1024,7 @@ export default function SandGame() {
           {toolBtn("water", mode.kind === "water", "💧", "澆水", () =>
             selectMode({ kind: "water" })
           )}
+          {toolBtn("wave", false, <WaveIcon />, "海浪", handleWave)}
           {PLACEABLE_TOYS.map((t) =>
             toolBtn(
               t.kind,

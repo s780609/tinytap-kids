@@ -82,11 +82,6 @@ export function stepForward<T>(
   return patch;
 }
 
-export function clearHistory<T>(h: History<T>): void {
-  h.undo.length = 0;
-  h.redo.length = 0;
-}
-
 /** 髒區域（含兩端的浮點座標範圍）；minX > maxX 代表空的 */
 export interface Bounds {
   minX: number;

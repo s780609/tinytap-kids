@@ -27,8 +27,13 @@ export const ENDING_TICKS = 110;
 
 /** 車子追上目標位置的速度（每 tick 補上差距的比例） */
 export const STEER_LERP = 0.15;
-/** 按住左右鍵時，目標位置每 tick 移動多少 */
-export const HOLD_STEP = 0.018;
+/**
+ * 左右鍵（螢幕上的按鈕或鍵盤）：按一下就換到隔壁車道的正中間；
+ * 按住不放，每隔這麼久再換一條（小小孩常常按住不放，也不會停在兩條車道中間）。
+ */
+export const HOLD_REPEAT_TICKS = 22;
+/** 目標位置離車道中心這麼近就算「已經在這條車道上」 */
+export const LANE_EPS = 0.04;
 /** 目標位置的範圍 */
 export const TARGET_MIN = 0.1;
 export const TARGET_MAX = 0.9;
@@ -171,6 +176,9 @@ export interface RaceState {
   speed: number;
   carX: number;
   targetX: number;
+  /** 正按著的左右鍵方向與按了多久（換車道用） */
+  holdDir: -1 | 0 | 1;
+  holdTicks: number;
   coins: number;
   hits: number;
   /** 被道具或加速撞飛的障礙物數量 */

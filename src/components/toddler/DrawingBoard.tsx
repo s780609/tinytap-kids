@@ -102,7 +102,7 @@ const TEMPLATES = [...TRACE_TEMPLATES, ...COLORING_TEMPLATES];
 
 const MAX_FINGERS = 5;
 /** 撤銷紀錄的上限：只存被改到的那一塊，所以平常一筆只有幾十 KB */
-const HISTORY_LIMITS = { maxEntries: 40, maxBytes: 48 * 1024 * 1024 };
+const HISTORY_LIMITS = { maxEntries: 40, maxBytes: 32 * 1024 * 1024 };
 const FILL_TOLERANCE = 48;
 const SPRAY_INTERVAL_MS = 60;
 const RAINBOW_HUE_PER_PX = 0.6;

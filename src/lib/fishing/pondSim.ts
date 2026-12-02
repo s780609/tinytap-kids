@@ -222,6 +222,14 @@ export function releaseInto(sim: PondSim, kind: CatchKind, cm?: number, rand: ()
   return s;
 }
 
+/** 連續釣到的獎勵：一隻稀有朋友從池邊游進來（一出現就看得到，比較容易是大的） */
+export function spawnLucky(sim: PondSim, kind: CatchKind, rand: () => number = Math.random): Swimmer {
+  const s = assignSize(spawnFromEdge(kind, rand), rand, true);
+  s.x = s.dir === 1 ? 0.04 : 0.96;
+  sim.swimmers.push(s);
+  return s;
+}
+
 const spawn = (env: PondEnv, favor?: (c: CatchType) => boolean): Swimmer =>
   assignSize(spawnFromEdge(pickRandomKind(env.rand, favor, env.allowed), env.rand), env.rand, env.bigBoost);
 

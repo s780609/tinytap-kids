@@ -31,13 +31,13 @@ const FOAM_CHANCE = 0.45;
 /** 浪頭碰到的鬆沙每個 tick 被往前推一格的機率 */
 const PUSH_CHANCE = 0.6;
 /** 浪撞到的紮實沙每個 tick 被沖鬆的機率（城堡會慢慢被浪沖掉一點，不會一下子就垮） */
-const ERODE_CHANCE = 0.08;
+const ERODE_CHANCE = 0.15;
 /** 退浪時起點那一邊幾欄的水直接被海吸走 */
 const DRAIN_COLS = 3;
 /** 退浪時每格水每個 tick 往海那邊移一格的機率 */
 const PULL_CHANCE = 0.5;
 /** 退浪時面向海、貼著水的紮實沙每個 tick 被沖鬆的機率 */
-const BACKWASH_ERODE_CHANCE = 0.015;
+const BACKWASH_ERODE_CHANCE = 0.03;
 /** 退浪時泡在水裡的濕鬆沙被拉回去一格的機率 */
 const DRAG_CHANCE = 0.04;
 

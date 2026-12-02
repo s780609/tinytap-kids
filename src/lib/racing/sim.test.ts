@@ -6,15 +6,17 @@ import {
   COUNTDOWN_TICKS,
   ENDING_TICKS,
   HIT_GRACE_TICKS,
+  HOLD_REPEAT_TICKS,
   LANE_X,
   MAGNET_TICKS,
   MAX_HITS,
   SLIP_TICKS,
   SPAWN_AHEAD,
+  TARGET_MIN,
 } from "./constants.ts";
 import type { Item, ItemKind, RaceEvent, RaceInput, RaceState, TrackDef } from "./constants.ts";
 import { TRACKS, starsFor } from "./tracks.ts";
-import { baseSpeed, createRace, laneOf, raceProgress, stepRace } from "./sim.ts";
+import { baseSpeed, createRace, laneOf, nextLaneX, raceProgress, stepRace } from "./sim.ts";
 
 const NONE: RaceInput = { steer: 0, targetX: null };
 const MEADOW = TRACKS[0];
@@ -75,16 +77,49 @@ test("同一個種子、同樣的操作，結果一模一樣", () => {
   assert.notDeepEqual(play(11).s.items, play(12).s.items);
 });
 
-test("按住左右鍵會平滑移動，車子不會開出路面", () => {
+test("按一下左右鍵換到隔壁車道的正中間，車子平滑開過去", () => {
   const s = racing();
-  run(s, 10, { steer: 1, targetX: null });
+  run(s, 1, { steer: 1, targetX: null });
+  assert.equal(s.targetX, LANE_X[2]);
+  run(s, 2);
   assert.ok(s.carX > 0.5 && s.carX < 0.7, "不會瞬間跳過去");
-  run(s, 300, { steer: 1, targetX: null });
+  run(s, 60);
+  assert.ok(Math.abs(s.carX - LANE_X[2]) < 0.01);
+  assert.equal(laneOf(s.carX), 2);
+  // 已經在最右邊：再按也不會開出路面
+  run(s, 5, { steer: 1, targetX: null });
+  run(s, 60);
+  assert.equal(s.targetX, LANE_X[2]);
   assert.ok(s.carX <= 1 - CAR_MARGIN + 1e-9);
-  assert.ok(s.carX > 0.85);
-  run(s, 600, { steer: -1, targetX: null });
-  assert.ok(s.carX >= CAR_MARGIN - 1e-9);
-  assert.ok(s.carX < 0.15);
+  // 放開再按一次就再換一條
+  run(s, 1, { steer: -1, targetX: null });
+  run(s, 1);
+  run(s, 1, { steer: -1, targetX: null });
+  assert.equal(s.targetX, LANE_X[0]);
+});
+
+test("按住不放：隔一下才再換一條車道，最後停在最旁邊的車道中間", () => {
+  const s = racing();
+  const left: RaceInput = { steer: -1, targetX: null };
+  run(s, 1, { steer: 0, targetX: LANE_X[2] });
+  run(s, 1, left);
+  assert.equal(s.targetX, LANE_X[1], "一按下去馬上換一條");
+  run(s, HOLD_REPEAT_TICKS - 1, left);
+  assert.equal(s.targetX, LANE_X[1], "還沒按夠久不會再換");
+  run(s, 1, left);
+  assert.equal(s.targetX, LANE_X[0]);
+  run(s, 300, left);
+  assert.equal(s.targetX, LANE_X[0]);
+  assert.ok(Math.abs(s.carX - LANE_X[0]) < 0.01 && s.carX >= CAR_MARGIN - 1e-9);
+});
+
+test("手指停在兩條車道中間時，按左右鍵會開到那一邊最近的車道中間", () => {
+  assert.equal(nextLaneX(0.4, 1), LANE_X[1]);
+  assert.equal(nextLaneX(0.4, -1), LANE_X[0]);
+  assert.equal(nextLaneX(0.52, 1), LANE_X[2], "差一點點也算已經在中間車道");
+  assert.equal(nextLaneX(0.9, 1), 0.9, "最右邊再往右就不動");
+  assert.equal(nextLaneX(0.9, -1), LANE_X[2]);
+  assert.equal(nextLaneX(TARGET_MIN, -1), TARGET_MIN);
 });
 
 test("手指指到哪裡車子就開到哪裡，超出路面會被拉回來", () => {

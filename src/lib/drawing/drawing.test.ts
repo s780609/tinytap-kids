@@ -5,7 +5,6 @@ import {
   boundsToRect,
   canRedo,
   canUndo,
-  clearHistory,
   createHistory,
   emptyBounds,
   growBounds,
@@ -209,8 +208,6 @@ test("超過筆數或位元組上限時丟掉最舊的，最新的一筆一定�
   assert.ok(historyBytes(h) <= 100);
   assert.equal(record(h, patch("huge", 500), LIMITS), 4);
   assert.deepEqual(h.undo.map((p) => p.pixels), ["huge"], "單筆超過上限也留著");
-  clearHistory(h);
-  assert.equal(historyBytes(h), 0);
 });
 
 test("growBounds / boundsToRect 把筆跡範圍換成畫布像素的矩形", () => {

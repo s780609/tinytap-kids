@@ -107,9 +107,8 @@ const Card = memo(function Card({ id, item, shadow, up, matched, ring, size, ico
         className="relative w-full h-full"
         style={{
           transformStyle: "preserve-3d",
-          transition: "transform 0.34s cubic-bezier(0.3, 1.35, 0.6, 1), opacity 0.3s",
+          transition: "transform 0.34s cubic-bezier(0.3, 1.35, 0.6, 1)",
           transform: `${up ? "rotateY(180deg)" : ""} scale(${matched ? 0.94 : 1})`,
-          opacity: matched && !ring ? 0.75 : 1,
         }}
       >
         <div
@@ -123,6 +122,9 @@ const Card = memo(function Card({ id, item, shadow, up, matched, ring, size, ico
           style={{
             ...face,
             transform: "rotateY(180deg)",
+            // 配好的牌淡一點；透明度要放在這一面，放在翻轉的那層會把立體壓平，反而露出背面
+            opacity: matched && !ring ? 0.75 : 1,
+            transition: "opacity 0.3s",
             backgroundColor: shadow ? "#E3E8F4" : "white",
             boxShadow: ring ? `inset 0 0 0 ${Math.max(4, Math.round(size * 0.06))}px ${ring}` : undefined,
           }}

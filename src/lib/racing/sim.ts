@@ -14,10 +14,11 @@ import {
   COUNTDOWN_TICKS,
   ENDING_TICKS,
   HIT_GRACE_TICKS,
-  HOLD_STEP,
+  HOLD_REPEAT_TICKS,
   ITEM_CLASS,
   ITEM_SIZE,
   LANES,
+  LANE_EPS,
   LANE_X,
   MAGNET_PULL,
   MAGNET_RANGE,
@@ -58,6 +59,8 @@ export function createRace(track: TrackDef, seed: number): RaceState {
     speed: 0,
     carX: 0.5,
     targetX: 0.5,
+    holdDir: 0,
+    holdTicks: 0,
     coins: 0,
     hits: 0,
     smashed: 0,
@@ -91,9 +94,28 @@ export function laneOf(x: number): number {
   return clamp(Math.floor(x * LANES), 0, LANES - 1);
 }
 
+/** 從 x 往 dir 那邊的下一條車道中心；已經在最旁邊的車道就不動 */
+export function nextLaneX(x: number, dir: -1 | 1): number {
+  if (dir > 0) {
+    for (let i = 0; i < LANES; i++) if (LANE_X[i] > x + LANE_EPS) return LANE_X[i];
+  } else {
+    for (let i = LANES - 1; i >= 0; i--) if (LANE_X[i] < x - LANE_EPS) return LANE_X[i];
+  }
+  return x;
+}
+
 function steer(s: RaceState, input: RaceInput): void {
   if (input.targetX !== null) s.targetX = clamp(input.targetX, TARGET_MIN, TARGET_MAX);
-  if (input.steer !== 0) s.targetX = clamp(s.targetX + input.steer * HOLD_STEP, TARGET_MIN, TARGET_MAX);
+  if (input.steer === 0) {
+    s.holdDir = 0;
+  } else if (input.steer !== s.holdDir) {
+    // 剛按下去（或換了方向）：馬上換一條車道
+    s.holdDir = input.steer;
+    s.holdTicks = 0;
+    s.targetX = nextLaneX(s.targetX, input.steer);
+  } else if (++s.holdTicks % HOLD_REPEAT_TICKS === 0) {
+    s.targetX = nextLaneX(s.targetX, input.steer);
+  }
   const slipping = s.slipTicks > 0;
   s.carX += (s.targetX - s.carX) * (slipping ? STEER_LERP * 0.3 : STEER_LERP);
   if (slipping) s.carX += s.slipDir * 0.0022;

@@ -96,11 +96,6 @@ export function createFx(): Fx {
   return { parts, next: 0, seed: 12345, tick: 0 };
 }
 
-export function resetFx(fx: Fx): void {
-  for (const p of fx.parts) p.life = 0;
-  fx.tick = 0;
-}
-
 function alloc(fx: Fx, kind: FxKind, life: number): Particle {
   const p = fx.parts[fx.next];
   fx.next = (fx.next + 1) % fx.parts.length;

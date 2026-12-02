@@ -756,7 +756,7 @@ export default function RacingGame() {
                 </p>
                 <p className="text-sm text-gray-400">
                   {summary.outcome === "rest"
-                    ? "車車碰了三下要休息囉。金幣都存起來了，再試一次！"
+                    ? `車車碰了三下要休息囉${summary.coins > 0 ? "。金幣都存進存錢筒了" : ""}，再試一次！`
                     : summary.stars >= 3
                       ? "三顆星星全部拿到了！"
                       : `收集 ${summary.stars >= 2 ? summary.track.starCoins[1] : summary.track.starCoins[0]} 個金幣就多一顆星星`}

@@ -191,12 +191,15 @@ export function isNearSlot(
   return Math.abs(x - slotX) <= Math.max(cellW / 2, minReach) && Math.abs(y - slotY) <= Math.max(cellH / 2, minReach);
 }
 
-/** 拖曳時離正確位置這麼近（以格子大小為 1）就亮起那一格，告訴小朋友「放這裡」 */
-export const HINT_REACH = 0.9;
+/**
+ * 拖曳時碎片中心離正確那一格的中心這麼近（以格子大小為 1）就亮起那一格，告訴小朋友「放這裡」。
+ * 比放得上去的 0.5 再近一點，亮起來時放手一定吸得上去。
+ */
+export const HINT_REACH = 0.45;
 
 // ---------- 轉轉模式 ----------
 
-/** 每片轉了幾個 90 度（順時針 0～3）；至少一半的碎片是歪的 */
+/** 一開始每片轉了幾個 90 度（順時針 0～3）；至少一半的碎片是歪的 */
 export function randomTurns(n: number, rand: () => number = Math.random): number[] {
   const turns = Array.from({ length: n }, () => Math.floor(rand() * 4));
   // 不夠歪就從前面開始把正的碎片轉一下
@@ -207,8 +210,8 @@ export function randomTurns(n: number, rand: () => number = Math.random): number
   return turns;
 }
 
-/** 點一下：順時針再轉 90 度 */
-export const turnOnce = (t: number) => (t + 1) % 4;
+/** 轉正了沒（t 是累計轉了幾個 90 度，點一下就加一，可以超過 3） */
+export const isUpright = (t: number) => ((t % 4) + 4) % 4 === 0;
 
 /** 0..n-1 打亂的順序（不會剛好照原順序，托盤才不會一眼就是答案） */
 export function shuffledOrder(n: number, rand: () => number = Math.random): number[] {

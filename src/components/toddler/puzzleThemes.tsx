@@ -9,6 +9,7 @@ import type { PuzzleTheme } from "@/components/toddler/PuzzleGame";
 const ROAR = "/sounds/animals/lion.mp3";
 
 export const DINO_THEME: PuzzleTheme = {
+  id: "dino",
   title: "🦖 恐龍拼圖",
   items: DINOS,
   Art: ({ id, ...rest }) => <DinoArt id={id as DinoId} {...rest} />,
@@ -22,13 +23,14 @@ export const DINO_THEME: PuzzleTheme = {
 };
 
 export const FISH_THEME: PuzzleTheme = {
+  id: "fish",
   title: "🐠 魚類拼圖",
   items: FISHES,
   Art: ({ id, ...rest }) => <FishArt id={id as FishId} {...rest} />,
   bg: "#E1F5FE",
   accent: "#29B6F6",
   accentText: "#0288D1",
-  levelIcons: ["🐟", "🐠", "🐡"],
+  levelIcons: ["🐟", "🐠", "🐡", "🦈", "🐋"],
   switchLabel: "🐟 換一條",
   nextLabel: "下一條 ➡️",
   // 咕嚕咕嚕冒一串泡泡

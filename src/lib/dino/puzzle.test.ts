@@ -14,7 +14,7 @@ import {
   randomTurns,
   shuffledOrder,
   trayScaleFor,
-  turnOnce,
+  isUpright,
 } from "./puzzle.ts";
 
 /** 簡單的可重現亂數（LCG） */
@@ -141,7 +141,7 @@ test("isNearSlot：格子很小時至少放寬到 minReach", () => {
   assert.ok(!isNearSlot(51, 0, 0, 0, 100, 80, 32));
 });
 
-test("randomTurns：每片 0～3，至少一半是歪的；turnOnce 轉四次回到原位", () => {
+test("randomTurns：每片 0～3，至少一半是歪的；isUpright 每轉四次回到正的", () => {
   const rand = seeded(11);
   for (const n of [4, 6, 8, 12, 16]) {
     for (let t = 0; t < 30; t++) {
@@ -153,10 +153,7 @@ test("randomTurns：每片 0～3，至少一半是歪的；turnOnce 轉四次回
   }
   // 亂數一直給 0 也會轉
   assert.ok(randomTurns(4, () => 0).filter((v) => v !== 0).length >= 2);
-  let v = 3;
-  for (let i = 0; i < 4; i++) v = turnOnce(v);
-  assert.equal(v, 3);
-  assert.equal(turnOnce(3), 0);
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 8, -4].map(isUpright), [true, false, false, false, true, false, true, true]);
 });
 
 test("shuffledOrder 是 0..n-1 的排列，而且不會剛好照順序", () => {
