@@ -63,7 +63,11 @@ export function Cover({ kind, open }: { kind: SpotKind; open: number }) {
       <div className="absolute inset-[8%] pointer-events-none" style={{ perspective: "600px" }}>
         <div
           className="absolute inset-0 rounded-2xl bg-[#8D6E63] border-[6px] border-[#5D4037]"
-          style={{ transformOrigin: "left center", transform: `rotateY(${-110 * a}deg)`, transition: t }}
+          style={{
+            transformOrigin: "left center",
+            transform: `rotateY(${-110 * a}deg)`,
+            transition: t,
+          }}
         >
           <span className="absolute left-[12%] right-[12%] top-[10%] h-[34%] rounded-lg border-4 border-[#6D4C41]" />
           <span className="absolute left-[12%] right-[12%] bottom-[10%] h-[34%] rounded-lg border-4 border-[#6D4C41]" />
@@ -83,7 +87,10 @@ export function Cover({ kind, open }: { kind: SpotKind; open: number }) {
         </div>
         <div
           className="absolute left-[5%] right-[5%] top-[24%] h-[16%] rounded-lg bg-[#F06292]"
-          style={{ transform: `translateY(${-190 * a}%) rotate(${-18 * a}deg)`, transition: t }}
+          style={{
+            transform: `translateY(${-190 * a}%) rotate(${-18 * a}deg)`,
+            transition: t,
+          }}
         >
           <span className="absolute left-1/2 -ml-[8%] w-[16%] inset-y-0 bg-[#FFD54F]" />
           <span className="absolute left-1/2 -translate-x-1/2 -top-7 text-4xl leading-none">🎀</span>
@@ -112,7 +119,10 @@ export function Cover({ kind, open }: { kind: SpotKind; open: number }) {
     return (
       <div
         className="absolute inset-0 pointer-events-none"
-        style={{ transform: `translateY(${-80 * a}%) rotate(${-14 * a}deg)`, transition: t }}
+        style={{
+          transform: `translateY(${-80 * a}%) rotate(${-14 * a}deg)`,
+          transition: t,
+        }}
       >
         {/* 傘柄（從傘面中間往下，最後彎一個勾） */}
         <span className="absolute left-1/2 -ml-1 top-[60%] w-2 h-[26%] bg-[#5D4037]" />
@@ -128,7 +138,9 @@ export function Cover({ kind, open }: { kind: SpotKind; open: number }) {
         {/* 傘面下緣一圈波浪 */}
         <span
           className="absolute -left-[4%] -right-[4%] top-[61%] h-[8%]"
-          style={{ background: "radial-gradient(circle at 50% 0, #C62828 60%, transparent 62%) 0 0 / 25% 100% repeat-x" }}
+          style={{
+            background: "radial-gradient(circle at 50% 0, #C62828 60%, transparent 62%) 0 0 / 25% 100% repeat-x",
+          }}
         />
         <span className="absolute left-1/2 -ml-2 top-[12%] w-4 h-4 rounded-full bg-[#5D4037]" />
       </div>
@@ -192,9 +204,20 @@ export function Cover({ kind, open }: { kind: SpotKind; open: number }) {
             aria-hidden
           >
             <g transform={side > 0 ? "translate(100 0) scale(-1 1)" : undefined}>
-              <path d="M18 140 C-6 96 4 30 88 2 C104 60 84 120 18 140Z" fill={side < 0 ? "#66BB6A" : "#4CAF50"} stroke="#2E7D32" strokeWidth={3} />
+              <path
+                d="M18 140 C-6 96 4 30 88 2 C104 60 84 120 18 140Z"
+                fill={side < 0 ? "#66BB6A" : "#4CAF50"}
+                stroke="#2E7D32"
+                strokeWidth={3}
+              />
               <path d="M18 140 Q46 80 84 10" fill="none" stroke="#2E7D32" strokeWidth={3.5} strokeLinecap="round" />
-              <path d="M36 98 L14 84 M48 74 L22 58 M60 52 L36 34 M44 92 L72 86 M56 68 L86 58 M66 46 L90 32" stroke="#2E7D32" strokeWidth={2.5} strokeLinecap="round" opacity={0.7} />
+              <path
+                d="M36 98 L14 84 M48 74 L22 58 M60 52 L36 34 M44 92 L72 86 M56 68 L86 58 M66 46 L90 32"
+                stroke="#2E7D32"
+                strokeWidth={2.5}
+                strokeLinecap="round"
+                opacity={0.7}
+              />
             </g>
           </svg>
         ))}
@@ -244,16 +267,30 @@ export function Cover({ kind, open }: { kind: SpotKind; open: number }) {
           aria-hidden
         >
           <path d="M2 10 Q50 -4 98 10 Q94 84 50 98 Q6 84 2 10Z" fill="#FFAB91" stroke="#E64A19" strokeWidth={3} />
-          <path d="M50 4 L50 96 M50 4 L24 90 M50 4 L76 90 M50 4 L8 60 M50 4 L92 60" stroke="#F4511E" strokeWidth={3} opacity={0.5} />
+          <path
+            d="M50 4 L50 96 M50 4 L24 90 M50 4 L76 90 M50 4 L8 60 M50 4 L92 60"
+            stroke="#F4511E"
+            strokeWidth={3}
+            opacity={0.5}
+          />
         </svg>
         <svg
           viewBox="0 0 100 100"
           preserveAspectRatio="none"
           className="absolute inset-x-0 top-[4%] h-[60%] w-full"
-          style={{ transformOrigin: "50% 100%", transform: `translateY(${-110 * a}%) rotate(${-12 * a}deg)`, transition: t }}
+          style={{
+            transformOrigin: "50% 100%",
+            transform: `translateY(${-110 * a}%) rotate(${-12 * a}deg)`,
+            transition: t,
+          }}
           aria-hidden
         >
-          <path d="M4 96 Q0 30 50 4 Q100 30 96 96 Q72 86 50 96 Q28 86 4 96Z" fill="#FFCCBC" stroke="#E64A19" strokeWidth={3} />
+          <path
+            d="M4 96 Q0 30 50 4 Q100 30 96 96 Q72 86 50 96 Q28 86 4 96Z"
+            fill="#FFCCBC"
+            stroke="#E64A19"
+            strokeWidth={3}
+          />
           <path d={ridges} stroke="#FF8A65" strokeWidth={4} strokeLinecap="round" />
           <path d="M40 98 L60 98 L56 88 L44 88Z" fill="#FF8A65" />
         </svg>
@@ -316,9 +353,17 @@ export function Cover({ kind, open }: { kind: SpotKind; open: number }) {
   return (
     <div
       className="absolute inset-0 pointer-events-none"
-      style={{ transform: `translateY(${-86 * a}%) rotate(${16 * a}deg)`, transition: t }}
+      style={{
+        transform: `translateY(${-86 * a}%) rotate(${16 * a}deg)`,
+        transition: t,
+      }}
     >
-      <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-x-[4%] top-[6%] bottom-[2%] w-[92%] h-[92%]" aria-hidden>
+      <svg
+        viewBox="0 0 100 100"
+        preserveAspectRatio="none"
+        className="absolute inset-x-[4%] top-[6%] bottom-[2%] w-[92%] h-[92%]"
+        aria-hidden
+      >
         <path d="M30 14 Q50 -6 70 14" fill="none" stroke="#1565C0" strokeWidth={4} strokeLinecap="round" />
         <path d="M22 14 L78 14 L96 96 L4 96Z" fill="#42A5F5" stroke="#1565C0" strokeWidth={3} strokeLinejoin="round" />
         <rect x={2} y={88} width={96} height={10} rx={4} fill="#1E88E5" stroke="#1565C0" strokeWidth={3} />

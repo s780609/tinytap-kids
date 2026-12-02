@@ -69,6 +69,8 @@ export interface Topping {
   spin: boolean;
   sound: ToppingSound;
   candle?: boolean;
+  /** 放上去時的大小倍數（漢堡肉、生菜這種大片的比較大） */
+  size?: number;
 }
 
 const t = (id: ToppingId, name: string, opts: Partial<Omit<Topping, "id" | "name">> = {}): Topping => ({
@@ -113,15 +115,15 @@ export const TOPPINGS: Record<ToppingId, Topping> = {
   ham: t("ham", "火腿"),
   basil: t("basil", "九層塔"),
   onion: t("onion", "洋蔥"),
-  scoopVanilla: t("scoopVanilla", "香草冰淇淋", { spin: false, sound: "bubble" }),
-  scoopStrawberry: t("scoopStrawberry", "草莓冰淇淋", { spin: false, sound: "bubble" }),
-  scoopChoco: t("scoopChoco", "巧克力冰淇淋", { spin: false, sound: "bubble" }),
-  scoopMint: t("scoopMint", "薄荷冰淇淋", { spin: false, sound: "bubble" }),
+  scoopVanilla: t("scoopVanilla", "香草冰淇淋", { spin: false, sound: "bubble", size: 1.3 }),
+  scoopStrawberry: t("scoopStrawberry", "草莓冰淇淋", { spin: false, sound: "bubble", size: 1.3 }),
+  scoopChoco: t("scoopChoco", "巧克力冰淇淋", { spin: false, sound: "bubble", size: 1.3 }),
+  scoopMint: t("scoopMint", "薄荷冰淇淋", { spin: false, sound: "bubble", size: 1.3 }),
   wafer: t("wafer", "威化餅"),
-  patty: t("patty", "漢堡肉", { layer: 0 }),
-  egg: t("egg", "荷包蛋"),
-  lettuce: t("lettuce", "生菜", { layer: 0 }),
-  cheeseSlice: t("cheeseSlice", "起司片"),
+  patty: t("patty", "漢堡肉", { layer: 0, spin: false, size: 2.2 }),
+  egg: t("egg", "荷包蛋", { size: 1.4 }),
+  lettuce: t("lettuce", "生菜", { layer: 0, size: 2 }),
+  cheeseSlice: t("cheeseSlice", "起司片", { size: 1.5 }),
   pickle: t("pickle", "小黃瓜"),
   bacon: t("bacon", "培根"),
   ketchup: t("ketchup", "番茄醬", { layer: 0, sound: "bubble" }),

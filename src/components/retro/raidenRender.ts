@@ -285,14 +285,16 @@ function drawPops(ctx: Ctx, s: GameState): void {
   ctx.font = "bold 8px monospace";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
+  ctx.strokeStyle = OUTLINE;
+  ctx.lineWidth = 2;
+  ctx.lineJoin = "round";
   for (const t of s.pops) {
     const fade = t.age > POP_LIFE - 12 ? (POP_LIFE - t.age) / 12 : 1;
     ctx.globalAlpha = fade;
     const text = String(t.value);
     const x = Math.round(Math.max(14, Math.min(W - 14, t.x)));
     const y = Math.round(t.y);
-    ctx.fillStyle = OUTLINE;
-    ctx.fillText(text, x + 1, y + 1);
+    ctx.strokeText(text, x, y);
     ctx.fillStyle = t.value >= 5000 ? "#FFD54F" : "#FFFFFF";
     ctx.fillText(text, x, y);
   }
@@ -410,6 +412,7 @@ function drawShots(ctx: Ctx, s: GameState, sp: Sprites): void {
 export function drawGame(ctx: Ctx, s: GameState, sp: Sprites): void {
   ctx.imageSmoothingEnabled = false;
   ctx.lineCap = "butt";
+  ctx.lineJoin = "miter";
   drawBackground(ctx, s, sp);
 
   // 地面：戰車、砲台、道具

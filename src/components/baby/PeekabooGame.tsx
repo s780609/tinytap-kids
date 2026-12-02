@@ -50,7 +50,12 @@ interface Cell {
   found: boolean;
 }
 
-const plain = (hider: number): Occupant => ({ hider, surprise: "none", friend: -1, hat: -1 });
+const plain = (hider: number): Occupant => ({
+  hider,
+  surprise: "none",
+  friend: -1,
+  hat: -1,
+});
 
 // 一開始固定房間的前 4 種（伺服器端畫的跟瀏覽器一樣），載入後再隨機換
 const FIRST_CELLS: Cell[] = initialHiders(SPOT_COUNT).map((hider, i) => ({
@@ -71,13 +76,16 @@ function Backdrop({ theme }: { theme: ThemeId }) {
       <div className="absolute inset-0 pointer-events-none" aria-hidden>
         <div
           className="absolute inset-0"
-          style={{ background: "repeating-linear-gradient(90deg, #FFF3E0 0 28px, #FFE9CC 28px 56px)" }}
+          style={{
+            background: "repeating-linear-gradient(90deg, #FFF3E0 0 28px, #FFE9CC 28px 56px)",
+          }}
         />
         <div
           className="absolute inset-x-0 bottom-0 h-[22%]"
-          style={{ background: "repeating-linear-gradient(90deg, #BCAAA4 0 70px, #A1887F 70px 74px), #BCAAA4" }}
+          style={{
+            background: "repeating-linear-gradient(90deg, #BCAAA4 0 70px, #A1887F 70px 74px), #BCAAA4",
+          }}
         />
-        <span className="absolute right-[6%] top-3 w-12 h-12 rounded-full bg-white border-4 border-[#8D6E63]" />
       </div>
     );
   }
@@ -86,12 +94,16 @@ function Backdrop({ theme }: { theme: ThemeId }) {
       <div className="absolute inset-0 pointer-events-none" aria-hidden>
         <div className="absolute inset-0 bg-gradient-to-b from-[#B3E5FC] to-[#E1F5FE]" />
         <div className="absolute inset-x-0 bottom-0 h-[48%] bg-gradient-to-b from-[#AED581] to-[#8BC34A]" />
-        <span className="absolute right-[7%] top-3 w-14 h-14 rounded-full bg-[#FFE082] shadow-[0_0_30px_#FFE082]" />
+        <span className="absolute -right-5 -top-5 w-20 h-20 rounded-full bg-[#FFE082] shadow-[0_0_30px_#FFE082]" />
         {["8%", "30%", "56%", "82%"].map((left, i) => (
           <span
             key={left}
             className="absolute bottom-3 w-4 h-4 rounded-full"
-            style={{ left, background: ["#F06292", "#FFEB3B", "#BA68C8", "#FF8A65"][i], boxShadow: "0 0 0 4px #fff8" }}
+            style={{
+              left,
+              background: ["#F06292", "#FFEB3B", "#BA68C8", "#FF8A65"][i],
+              boxShadow: "0 0 0 4px #fff8",
+            }}
           />
         ))}
       </div>
@@ -102,7 +114,7 @@ function Backdrop({ theme }: { theme: ThemeId }) {
       <div className="absolute inset-0 bg-gradient-to-b from-[#81D4FA] to-[#E1F5FE]" />
       <div className="absolute inset-x-0 top-[34%] h-[16%] bg-gradient-to-b from-[#4FC3F7] to-[#29B6F6]" />
       <div className="absolute inset-x-0 bottom-0 h-[50%] bg-gradient-to-b from-[#FFE0B2] to-[#FFCC80]" />
-      <span className="absolute right-[7%] top-3 w-14 h-14 rounded-full bg-[#FFF176] shadow-[0_0_30px_#FFF176]" />
+      <span className="absolute -right-5 -top-5 w-20 h-20 rounded-full bg-[#FFF176] shadow-[0_0_30px_#FFF176]" />
     </div>
   );
 }
@@ -161,7 +173,14 @@ export default function PeekabooGame() {
     const next = spots.map((spot): Cell => {
       const occupant = nextOccupant(taken);
       taken.push(...occupantHiders(occupant));
-      return { spot, occupant, phase: "closed", shown: false, pops: 0, found: false };
+      return {
+        spot,
+        occupant,
+        phase: "closed",
+        shown: false,
+        pops: 0,
+        found: false,
+      };
     });
     themeRef.current = t;
     partyRef.current = false;
@@ -246,7 +265,14 @@ export default function PeekabooGame() {
     later(PARTY_DELAY_MS, () => {
       setParty(true);
       babySfx.fanfare();
-      commit(cellsRef.current.map((c) => ({ ...c, phase: "open", shown: true, pops: c.pops + 1 })));
+      commit(
+        cellsRef.current.map((c) => ({
+          ...c,
+          phase: "open",
+          shown: true,
+          pops: c.pops + 1,
+        }))
+      );
       cellsRef.current.forEach((_, i) => {
         const p = center(i);
         if (p) engineRef.current?.confetti(p.x, p.y, 18);
@@ -345,13 +371,20 @@ export default function PeekabooGame() {
                 tapSpot(i);
               }}
               className="relative rounded-3xl shadow-lg overflow-hidden border-4 border-white/70 animate-bounce-in"
-              style={{ background: SPOT_BACKGROUNDS[spot.kind], containerType: "size" }}
+              style={{
+                background: SPOT_BACKGROUNDS[spot.kind],
+                containerType: "size",
+              }}
             >
               {c.shown && (
                 <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
                   <span
                     className={party ? "animate-bounce" : undefined}
-                    style={{ width: "min(80cqw, 68cqh)", aspectRatio: "1", marginTop: "10cqh" }}
+                    style={{
+                      width: "min(80cqw, 68cqh)",
+                      aspectRatio: "1",
+                      marginTop: "10cqh",
+                    }}
                   >
                     <span
                       key={c.pops}
@@ -372,7 +405,10 @@ export default function PeekabooGame() {
               )}
               <Cover kind={spot.kind} open={OPEN_AMOUNT[c.phase]} />
               {c.found && (
-                <span className="absolute left-2 top-2 text-2xl leading-none animate-bounce-in pointer-events-none" aria-hidden>
+                <span
+                  className="absolute left-2 top-2 text-2xl leading-none animate-bounce-in pointer-events-none"
+                  aria-hidden
+                >
                   ⭐
                 </span>
               )}

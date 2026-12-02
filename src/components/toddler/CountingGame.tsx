@@ -12,8 +12,11 @@ import {
   askText,
   cheerText,
   completeLevel,
+  countPhrase,
   fitSize,
+  getKind,
   getLevel,
+  itemTotal,
   layoutRows,
   makeRound,
   nextLevelId,
@@ -54,7 +57,7 @@ interface Play {
 type Overlay = "levelDone" | "picker" | null;
 
 /** 一起數的時候，每數一個隔多久 */
-const AUTO_STEP_MS = 700;
+const AUTO_STEP_MS = 650;
 /** 答對後過多久換下一題 */
 const NEXT_MS = 2200;
 
@@ -232,28 +235,33 @@ export default function CountingGame() {
   /** 答錯：不扣分，搖一搖，然後陪他一個一個數 */
   const miss = (choice: number | Side) => {
     const firstMiss = !play.hint && !play.auto;
-    setPlay({ ...play, wrong: [...play.wrong, choice], shake: choice, counted: firstMiss ? [] : play.counted, auto: firstMiss || play.auto });
     audioManager.bubble();
     later(() => setPlay((p) => (p && p.shake === choice ? { ...p, shake: null } : p)), 450);
-    if (!firstMiss) return;
+    const base = { ...play, wrong: [...play.wrong, choice], shake: choice };
+    if (!firstMiss) {
+      setPlay(base);
+      return;
+    }
+    const all = Array.from({ length: itemTotal(round) }, (_, i) => i);
+    if (round.mode === "compare") {
+      // 比多少：兩邊直接標上數字，唸給他聽，再讓他選一次
+      setPlay({ ...base, counted: all, hint: true });
+      const { left, right } = round;
+      audioManager.speak(`${countPhrase(left.count, getKind(left.kind))}和${countPhrase(right.count, getKind(right.kind))}，哪邊比較多？`);
+      return;
+    }
+    // 數數量、加加看：陪他一個一個數
+    setPlay({ ...base, counted: [], auto: true });
     audioManager.speak("我們一起數數看");
-    const order =
-      round.mode === "compare"
-        ? Array.from({ length: round.left.count + round.right.count }, (_, i) => i)
-        : Array.from({ length: round.mode === "plus" ? round.a + round.b : round.mode === "count" ? round.count : 0 }, (_, i) => i);
-    order.forEach((idx, step) => {
+    all.forEach((idx) => {
       later(() => {
         setPlay((p) => (p ? { ...p, counted: [...p.counted, idx] } : p));
         audioManager.pop();
-        audioManager.speak(numberWord(spokenNumber(idx, step)));
-      }, 1300 + step * AUTO_STEP_MS);
+        audioManager.speak(numberWord(idx + 1));
+      }, 1300 + idx * AUTO_STEP_MS);
     });
-    later(() => setPlay((p) => (p ? { ...p, auto: false, hint: true } : p)), 1300 + order.length * AUTO_STEP_MS + 200);
+    later(() => setPlay((p) => (p ? { ...p, auto: false, hint: true } : p)), 1300 + all.length * AUTO_STEP_MS + 200);
   };
-
-  /** 一起數時唸的數字：比多少是左右兩邊各自從 1 數起 */
-  const spokenNumber = (idx: number, step: number) =>
-    round.mode === "compare" && idx >= round.left.count ? idx - round.left.count + 1 : step + 1;
 
   const answer = (num: number, e: React.PointerEvent) => {
     if (busy || play.wrong.includes(num) || (round.mode !== "count" && round.mode !== "plus")) return;

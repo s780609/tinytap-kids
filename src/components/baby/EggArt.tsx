@@ -48,7 +48,12 @@ const BRANCHES: { at: number; d: string }[] = [
 const SPECKLES = Array.from({ length: 46 }, (_, i) => {
   const a = (i * 137.5 * Math.PI) / 180;
   const r = Math.sqrt((i + 0.5) / 46);
-  return { x: 100 + Math.cos(a) * r * 88, y: 128 + Math.sin(a) * r * 108, r: 2 + ((i * 7) % 4) };
+  // 取到小數一位：伺服器和瀏覽器的三角函數最後幾位可能不同，會造成 hydration 不一致
+  return {
+    x: Math.round((100 + Math.cos(a) * r * 88) * 10) / 10,
+    y: Math.round((128 + Math.sin(a) * r * 108) * 10) / 10,
+    r: 2 + ((i * 7) % 4),
+  };
 });
 
 function Pattern({ style }: { style: EggStyle }) {
@@ -108,6 +113,52 @@ function Pattern({ style }: { style: EggStyle }) {
           {SPECKLES.map((s, i) => (
             <circle key={i} cx={s.x} cy={s.y} r={s.r} />
           ))}
+        </g>
+      );
+    case "dino":
+      // 恐龍蛋：大大小小不規則的咖啡色斑塊
+      return (
+        <g fill={c} opacity={0.55}>
+          {[
+            [64, 50, 16, 11, -20],
+            [138, 70, 20, 13, 30],
+            [80, 118, 24, 15, 10],
+            [150, 140, 14, 10, -30],
+            [52, 178, 18, 12, 25],
+            [118, 196, 22, 13, -10],
+            [104, 36, 8, 6, 0],
+            [40, 104, 7, 5, 0],
+            [168, 104, 7, 5, 0],
+            [154, 196, 8, 6, 0],
+          ].map(([x, y, rx, ry, rot]) => (
+            <ellipse key={`${x},${y}`} cx={x} cy={y} rx={rx} ry={ry} transform={`rotate(${rot} ${x} ${y})`} />
+          ))}
+        </g>
+      );
+    case "gold":
+      // 金蛋：閃亮的斜光和小星星
+      return (
+        <g>
+          <path
+            d="M-20 150 L150 -20 L190 -20 L20 150Z M10 220 L220 10 L240 30 L30 240Z"
+            fill="#FFF8E1"
+            opacity={0.45}
+          />
+          <g fill="#FFFDE7">
+            {[
+              [60, 60, 9],
+              [146, 100, 11],
+              [70, 164, 8],
+              [130, 200, 7],
+              [104, 120, 6],
+            ].map(([x, y, r]) => (
+              <path
+                key={`${x},${y}`}
+                d={`M${x} ${y - r * 1.6} Q${x} ${y} ${x + r * 1.6} ${y} Q${x} ${y} ${x} ${y + r * 1.6} Q${x} ${y} ${x - r * 1.6} ${y} Q${x} ${y} ${x} ${y - r * 1.6}Z`}
+              />
+            ))}
+          </g>
+          <ellipse cx={100} cy={128} rx={88} ry={108} fill="none" stroke={c} strokeWidth={6} opacity={0.35} />
         </g>
       );
     case "hearts":
@@ -184,9 +235,9 @@ export function EggHalf({
   );
 }
 
-export function Nest({ className }: { className?: string }) {
+export function Nest({ className, style }: { className?: string; style?: React.CSSProperties }) {
   return (
-    <svg viewBox="0 0 300 110" className={className} aria-hidden>
+    <svg viewBox="0 0 300 110" className={className} style={style} aria-hidden>
       <ellipse cx={150} cy={66} rx={146} ry={40} fill="#8D6E63" />
       <ellipse cx={150} cy={50} rx={128} ry={22} fill="#6D4C41" />
       <g fill="none" strokeLinecap="round">

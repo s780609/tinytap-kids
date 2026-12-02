@@ -103,8 +103,8 @@ const LOOP_NAMES = ["", "一", "二", "三", "四", "五", "六", "七", "八", 
 const loopName = (n: number) => LOOP_NAMES[n] ?? String(n);
 
 const DIFF_INFO: Record<Difficulty, { label: string; emoji: string; desc: string }> = {
-  classic: { label: "經典", emoji: "🎖️", desc: "3 條命・死掉武器退回 1 級、飛彈消失，跟以前一樣硬" },
-  easy: { label: "輕鬆", emoji: "🌱", desc: "5 條命・敵人子彈比較少比較慢，死掉只掉 2 級、保留飛彈" },
+  classic: { label: "經典", emoji: "🎖️", desc: "3 條命・死掉武器退回 1 級、飛彈消失、勳章連鎖歸零，跟以前一樣硬" },
+  easy: { label: "輕鬆", emoji: "🌱", desc: "5 條命・敵人子彈比較少比較慢，死掉只掉 2 級、保留飛彈與勳章連鎖" },
 };
 
 const WEAPON_INFO: Record<WeaponKind, { label: string; color: string }> = {
@@ -401,11 +401,6 @@ export default function RaidenGame() {
     if (next) audioManager.chip("pause");
     else void audioManager.resume();
   }, [setPause]);
-
-  // DEBUG-TEMP
-  useEffect(() => {
-    (window as unknown as { __debug: unknown }).__debug = gameRef;
-  }, []);
 
   // ---------- 主迴圈、尺寸、鍵盤、背景暫停 ----------
   useEffect(() => {
@@ -829,16 +824,16 @@ export default function RaidenGame() {
 
       {/* 過關 */}
       {screen === "tally" && tallyInfo && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center overflow-y-auto bg-black/80 p-4 landscape:py-2" style={{ touchAction: "pan-y" }}>
-          <div className="m-auto w-full max-w-sm text-center font-black landscape:max-w-xl">
+        <div className="absolute inset-0 z-20 flex overflow-y-auto bg-black/80 p-4 landscape:py-2" style={{ touchAction: "pan-y" }}>
+          <div className="m-auto w-full max-w-sm text-center font-black">
             <div className="text-3xl text-[#FFD54F] animate-bounce-in landscape:text-2xl">第 {tallyInfo.stage} 關 完成！</div>
             <div className="mt-1 text-white/70">
               {tallyInfo.loop > 1 && `第${loopName(tallyInfo.loop)}輪・`}
               {tallyInfo.name}
             </div>
-            <div className="mt-4 text-lg">🪙 勳章 × {tallyInfo.medals}</div>
+            <div className="mt-4 text-lg landscape:mt-1 landscape:text-base">🪙 勳章 × {tallyInfo.medals}</div>
             {tallyInfo.bonus && (
-              <div className="mx-auto mt-3 w-full max-w-[17rem] space-y-1 rounded-2xl bg-white/10 p-3 text-base tabular-nums">
+              <div className="mx-auto mt-3 w-full max-w-[17rem] space-y-1 rounded-2xl bg-white/10 p-3 text-base tabular-nums landscape:mt-1 landscape:space-y-0 landscape:py-1.5 landscape:text-sm">
                 {(
                   [
                     ["沒死過", tallyInfo.bonus.noMiss > 0 ? "✓" : "✗", tallyInfo.bonus.noMiss],
@@ -858,7 +853,7 @@ export default function RaidenGame() {
                   </div>
                 ))}
                 <div
-                  className="flex justify-between gap-2 border-t border-white/20 pt-1 text-lg text-[#FFD54F] animate-bounce-in"
+                  className="flex justify-between gap-2 border-t border-white/20 pt-1 text-lg text-[#FFD54F] animate-bounce-in landscape:text-base"
                   style={{ animationDelay: "1.4s", animationFillMode: "both" }}
                 >
                   <span>過關獎勵</span>
@@ -866,11 +861,11 @@ export default function RaidenGame() {
                 </div>
               </div>
             )}
-            <div className="mt-3 text-3xl text-[#FFE082] tabular-nums">總分 {tallyInfo.score}</div>
+            <div className="mt-3 text-3xl text-[#FFE082] tabular-nums landscape:mt-1 landscape:text-2xl">總分 {tallyInfo.score}</div>
             <button
               type="button"
               onClick={nextFromTally}
-              className="mt-6 rounded-full bg-[#C62828] px-8 py-3 text-xl active:scale-95 transition-transform"
+              className="mt-6 rounded-full bg-[#C62828] px-8 py-3 text-xl active:scale-95 transition-transform landscape:mt-2 landscape:py-2"
             >
               {tallyInfo.last ? "看結局 ▶" : "下一關 ▶"}
             </button>
@@ -880,8 +875,8 @@ export default function RaidenGame() {
 
       {/* 遊戲結束 */}
       {screen === "over" && endInfo && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center overflow-y-auto bg-black/75 p-4" style={{ touchAction: "pan-y" }}>
-          <div className="w-full max-w-sm text-center font-black">
+        <div className="absolute inset-0 z-20 flex overflow-y-auto bg-black/75 p-4" style={{ touchAction: "pan-y" }}>
+          <div className="m-auto w-full max-w-sm text-center font-black">
             <div className="tank-rise text-5xl tracking-widest text-[#E53935] drop-shadow-[0_3px_0_#4a0000]">遊戲結束</div>
             <div className="mt-4 text-lg text-white/70">
               {DIFF_INFO[endInfo.diff].label}模式・{endInfo.loop > 1 && `第${loopName(endInfo.loop)}輪 `}第 {endInfo.stage} 關
@@ -913,9 +908,9 @@ export default function RaidenGame() {
 
       {/* 全部過關 */}
       {screen === "ending" && endInfo && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center overflow-y-auto bg-[#0D1B2A]/95 p-4" style={{ touchAction: "pan-y" }}>
-          <div className="w-full max-w-sm text-center font-black">
-            <div className="text-6xl">✈️🏆</div>
+        <div className="absolute inset-0 z-20 flex overflow-y-auto bg-[#0D1B2A]/95 p-4" style={{ touchAction: "pan-y" }}>
+          <div className="m-auto w-full max-w-sm text-center font-black">
+            <div className="text-6xl landscape:text-4xl">✈️🏆</div>
             <div className="mt-3 text-4xl tracking-widest text-[#FFD54F] animate-bounce-in">全部過關！</div>
             <div className="mt-2 text-white/70">
               {DIFF_INFO[endInfo.diff].label}模式 {endInfo.loop > 1 && `第${loopName(endInfo.loop)}輪 `}五道防線全部突破
