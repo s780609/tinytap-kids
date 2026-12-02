@@ -12,6 +12,7 @@ import {
   isBetterResult,
   isSongOver,
   judgeOffset,
+  mergeBest,
   pressLane,
   rankFor,
   releaseLane,
@@ -22,7 +23,7 @@ import {
   type PlayState,
   type SongResult,
 } from "./judge.ts";
-import { SONGS, getSong } from "./songs.ts";
+import { ALL_SONGS, SONGS, getSong } from "./songs.ts";
 import { DIFFICULTIES, buildChart, type Chart, type ChartNote, type Difficulty } from "./chart.ts";
 
 /** 簡單的可重現亂數（LCG） */
@@ -448,4 +449,76 @@ test("isBetterResult：沒有舊紀錄為 true，分數較高才取代", () => {
   assert.equal(isBetterResult(result(500), result(600)), true);
   assert.equal(isBetterResult(result(500), result(500)), false);
   assert.equal(isBetterResult(result(500), result(400)), false);
+});
+
+test("mergeBest：分數較高整筆取代，但星數永遠留較高的；沒變動時回傳原物件", () => {
+  const withStars = (score: number, stars: 1 | 2 | 3): SongResult => ({ ...result(score), stars });
+  const first = withStars(500, 2);
+  assert.equal(mergeBest(undefined, first), first);
+
+  // 分數更高、星數更少：分數換新的，星數留舊的
+  const a = mergeBest(withStars(500, 3), withStars(800, 2));
+  assert.equal(a.score, 800);
+  assert.equal(a.stars, 3);
+
+  // 分數沒比較高、星數更多：留舊分數，星數升級
+  const prev = withStars(800, 1);
+  const b = mergeBest(prev, withStars(600, 3));
+  assert.equal(b.score, 800);
+  assert.equal(b.stars, 3);
+  assert.notEqual(b, prev);
+
+  // 都沒比較好：原物件
+  assert.equal(mergeBest(prev, withStars(700, 1)), prev);
+  assert.equal(mergeBest(prev, withStars(800, 1)), prev);
+});
+
+test("合奏難度：兩顆同時的星星分別按、長按時另一軌照樣點，全部準時就是全 perfect、三顆星", () => {
+  for (const song of ALL_SONGS) {
+    const chart = buildChart(song, "hard");
+    const w = windowsFor(DIFFICULTIES.hard.windowScale);
+    const s = createPlayState(chart);
+    // 依時間把「按下」「放開」排成事件，放開排在同時間的按下前面
+    const events: { t: number; lane: number; down: boolean }[] = [];
+    for (const n of chart.notes) {
+      events.push({ t: n.time, lane: n.lane, down: true });
+      if (n.type === "hold") events.push({ t: n.endTime, lane: n.lane, down: false });
+    }
+    events.sort((x, y) => x.t - y.t || Number(x.down) - Number(y.down));
+    for (const e of events) {
+      advance(s, e.t, w);
+      if (e.down) assert.ok(pressLane(s, e.lane, e.t, w), `${song.id} @${e.t} 第 ${e.lane} 軌按不到`);
+      else releaseLane(s, e.lane, e.t, w);
+    }
+    advance(s, chart.endTime, w);
+    assert.ok(isSongOver(s, chart.endTime, chart), song.id);
+    const r = summarize(s);
+    assert.equal(r.counts.miss, 0, song.id);
+    assert.equal(r.counts.good, 0, song.id);
+    assert.equal(r.counts.perfect, totalJudgements(chart), song.id);
+    assert.equal(r.stars, 3);
+    assert.ok(r.fullCombo);
+  }
+});
+
+test("合奏難度：只按主旋律、不理合奏星和伴奏星也有至少兩顆星（不會因為多出來的星星就墊底）", () => {
+  for (const song of ALL_SONGS) {
+    const chart = buildChart(song, "hard");
+    const w = windowsFor(DIFFICULTIES.hard.windowScale);
+    const s = createPlayState(chart);
+    const events: { t: number; lane: number; down: boolean }[] = [];
+    for (const n of chart.notes) {
+      if (n.role !== undefined) continue;
+      events.push({ t: n.time, lane: n.lane, down: true });
+      if (n.type === "hold") events.push({ t: n.endTime, lane: n.lane, down: false });
+    }
+    events.sort((x, y) => x.t - y.t || Number(x.down) - Number(y.down));
+    for (const e of events) {
+      advance(s, e.t, w);
+      if (e.down) pressLane(s, e.lane, e.t, w);
+      else releaseLane(s, e.lane, e.t, w);
+    }
+    advance(s, chart.endTime + 1, w);
+    assert.ok(summarize(s).stars >= 2, `${song.id} 只有 ${summarize(s).stars} 顆星`);
+  }
 });

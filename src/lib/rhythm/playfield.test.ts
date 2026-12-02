@@ -2,7 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   beatPhase,
+  computeLayout,
   countdownLabel,
+  isSideLayout,
   isNoteVisible,
   laneAt,
   noteY,
@@ -131,4 +133,63 @@ test("beatPhase 永遠在 [0, 1) 之內", () => {
   assert.ok(near(beatPhase(3, chart), 0, 1e-6));
   assert.ok(near(beatPhase(3.25, chart), 0.5, 1e-6));
   assert.ok(near(beatPhase(4.125, chart), 0.25, 1e-6));
+});
+
+test("computeLayout 直向：跟原本的版面一樣（舞台在上、軌道置中最多 600 寬）", () => {
+  const L = computeLayout(390, 800, 3);
+  assert.equal(L.side, false);
+  assert.deepEqual(L.stage, { x: 0, y: 0, w: 390, h: 272 });
+  assert.equal(L.fieldTop, 272);
+  assert.equal(L.floorY, 250);
+  assert.equal(L.lanesLeft, 0);
+  assert.equal(L.lanesW, 390);
+  assert.equal(L.laneW, 130);
+  assert.equal(L.lineY, 690);
+  assert.equal(L.btnY, 748);
+  assert.equal(L.btnR, 40);
+  assert.equal(L.animalY, 226);
+  assert.equal(L.animalSize, 64);
+  assert.deepEqual(L.animalX, [65, 195, 325]);
+  assert.deepEqual([L.hudLeft, L.hudRight], [80, 310]);
+
+  // 平板橫向夠高：還是上下排，軌道置中
+  const tablet = computeLayout(1024, 768, 3);
+  assert.equal(tablet.side, false);
+  assert.equal(tablet.lanesW, 600);
+  assert.equal(tablet.lanesLeft, 212);
+  assert.deepEqual(tablet.animalX, [312, 512, 712]);
+  // 很矮的直向：舞台至少 200 高
+  assert.equal(computeLayout(360, 500, 3).stage.h, 200);
+});
+
+test("computeLayout 手機橫拿：舞台在左、軌道在右，音符有足夠的落下距離", () => {
+  assert.equal(isSideLayout(760, 360), true);
+  assert.equal(isSideLayout(568, 320), true);
+  assert.equal(isSideLayout(390, 800), false);
+  assert.equal(isSideLayout(1024, 768), false, "夠高就不用並排");
+  assert.equal(isSideLayout(500, 400), false, "不夠寬就不並排");
+
+  for (const [w, h] of [
+    [760, 360],
+    [568, 320],
+    [932, 430],
+    [640, 360],
+  ]) {
+    const L = computeLayout(w, h, 3);
+    assert.equal(L.side, true, `${w}x${h}`);
+    // 舞台與軌道左右相接、加起來剛好滿版
+    assert.equal(L.stage.x, 0);
+    assert.equal(L.stage.h, h);
+    assert.ok(near(L.stage.w + L.lanesW, w), `${w}x${h} 寬度沒填滿`);
+    assert.equal(L.lanesLeft, L.stage.w);
+    assert.ok(L.lanesW >= 300 && L.lanesW <= 480);
+    // 落下距離：原本同尺寸只有 h − 110 − 200（760×360 是 50px）
+    assert.ok(L.lineY - L.fieldTop >= 200, `${w}x${h} 落下距離只有 ${L.lineY - L.fieldTop}`);
+    assert.ok(L.btnY + L.btnR <= h, "按鈕不超出畫面");
+    assert.ok(L.btnR * 2 >= 60, "按鈕夠大");
+    // 動物都在舞台裡、站在地板上
+    for (const ax of L.animalX) assert.ok(ax > 0 && ax < L.stage.w);
+    assert.ok(L.animalY < L.floorY && L.floorY < h);
+    assert.ok(L.hudRight <= L.stage.w && L.hudLeft < L.hudRight);
+  }
 });
