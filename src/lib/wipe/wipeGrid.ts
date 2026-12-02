@@ -43,14 +43,7 @@ export function wipeAt(g: WipeGrid, x: number, y: number, radius: number): numbe
 }
 
 /** 沿著兩點之間每隔半個半徑擦一次，手指滑很快也不會漏 */
-export function wipeLine(
-  g: WipeGrid,
-  x0: number,
-  y0: number,
-  x1: number,
-  y1: number,
-  radius: number
-): number {
+export function wipeLine(g: WipeGrid, x0: number, y0: number, x1: number, y1: number, radius: number): number {
   const dist = Math.hypot(x1 - x0, y1 - y0);
   const steps = Math.max(1, Math.ceil(dist / (radius / 2)));
   let added = 0;
@@ -63,4 +56,19 @@ export function wipeLine(
 
 export function clearedRatio(g: WipeGrid): number {
   return g.clearedCount / g.cleared.length;
+}
+
+/** 某個矩形範圍（例如動物的臉）裡擦掉了多少（0~1） */
+export function regionRatio(g: WipeGrid, x0: number, y0: number, x1: number, y1: number): number {
+  const s = g.cellSize;
+  const c0 = Math.max(0, Math.floor(Math.min(x0, x1) / s));
+  const c1 = Math.min(g.cols - 1, Math.floor(Math.max(x0, x1) / s));
+  const r0 = Math.max(0, Math.floor(Math.min(y0, y1) / s));
+  const r1 = Math.min(g.rows - 1, Math.floor(Math.max(y0, y1) / s));
+  if (c1 < c0 || r1 < r0) return 0;
+  let cleared = 0;
+  for (let r = r0; r <= r1; r++) {
+    for (let c = c0; c <= c1; c++) cleared += g.cleared[r * g.cols + c];
+  }
+  return cleared / ((c1 - c0 + 1) * (r1 - r0 + 1));
 }
