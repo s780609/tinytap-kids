@@ -829,9 +829,9 @@ export default function RaidenGame() {
 
       {/* 過關 */}
       {screen === "tally" && tallyInfo && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/80 p-4">
-          <div className="w-full max-w-sm text-center font-black">
-            <div className="text-3xl text-[#FFD54F] animate-bounce-in">第 {tallyInfo.stage} 關 完成！</div>
+        <div className="absolute inset-0 z-20 flex items-center justify-center overflow-y-auto bg-black/80 p-4 landscape:py-2" style={{ touchAction: "pan-y" }}>
+          <div className="m-auto w-full max-w-sm text-center font-black landscape:max-w-xl">
+            <div className="text-3xl text-[#FFD54F] animate-bounce-in landscape:text-2xl">第 {tallyInfo.stage} 關 完成！</div>
             <div className="mt-1 text-white/70">
               {tallyInfo.loop > 1 && `第${loopName(tallyInfo.loop)}輪・`}
               {tallyInfo.name}

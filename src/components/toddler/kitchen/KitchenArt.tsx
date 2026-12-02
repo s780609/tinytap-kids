@@ -658,16 +658,60 @@ function PizzaBase() {
   );
 }
 
+/** 聖代：高腳玻璃杯，上面一大球香草冰淇淋 */
+function Sundae() {
+  return (
+    <g>
+      <ellipse cx={100} cy={187} rx={44} ry={7} fill="#000" opacity={0.08} />
+      <ellipse cx={100} cy={182} rx={38} ry={8} fill="#E1F5FE" stroke="#B3E5FC" strokeWidth={2} />
+      <rect x={94} y={144} width={12} height={38} rx={3} fill="#E1F5FE" stroke="#B3E5FC" strokeWidth={2} />
+      <path d="M36 96 Q40 150 100 152 Q160 150 164 96Z" fill="#E1F5FE" stroke="#B3E5FC" strokeWidth={2} />
+      <path d="M43 108 Q48 144 100 146 Q152 144 157 108 Q100 118 43 108Z" fill="#F8BBD0" />
+      <path d="M46 122 Q60 116 74 124 T102 124 T130 124 T154 121" stroke="#8D6E63" strokeWidth={5} fill="none" strokeLinecap="round" />
+      <path d="M50 132 Q100 146 150 132" stroke="#FFF3D6" strokeWidth={6} fill="none" strokeLinecap="round" opacity={0.9} />
+      <path d="M50 104 Q53 130 68 142" stroke="#fff" strokeWidth={4} fill="none" strokeLinecap="round" opacity={0.6} />
+      <ellipse cx={100} cy={96} rx={65} ry={10} fill="#F1F8FF" stroke="#B3E5FC" strokeWidth={2} />
+      <path
+        d="M38 98 C34 70 60 50 100 50 C140 50 166 70 162 98 Q150 106 138 100 Q126 108 114 101 Q100 109 86 101 Q74 108 62 100 Q50 106 38 98Z"
+        fill="#FFF3D6"
+      />
+      <path
+        d="M38 98 Q50 106 62 100 Q74 108 86 101 Q100 109 114 101 Q126 108 138 100 Q150 106 162 98 Q160 106 150 108 Q138 112 126 108 Q114 114 100 110 Q86 114 74 108 Q62 112 50 108 Q40 106 38 98Z"
+        fill="#F3DDAA"
+      />
+      <ellipse cx={72} cy={66} rx={14} ry={6} fill="#fff" opacity={0.5} transform="rotate(-20 72 66)" />
+    </g>
+  );
+}
+
+/** 漢堡：盤子上的下半個麵包 */
+function BurgerBun() {
+  return (
+    <g>
+      <Plate cy={160} />
+      <path d="M30 112 L33 132 Q100 160 167 132 L170 112Z" fill="#D9893B" />
+      <path d="M34 128 Q100 154 166 128" stroke="#C47426" strokeWidth={2} fill="none" opacity={0.6} />
+      <ellipse cx={100} cy={112} rx={70} ry={27} fill="#F0B868" />
+      <ellipse cx={100} cy={111} rx={62} ry={22} fill="#F5C77E" />
+      <ellipse cx={78} cy={102} rx={14} ry={4} fill="#fff" opacity={0.2} />
+    </g>
+  );
+}
+
 /** 每道料理實際畫到的範圍，裁掉空白讓料理大一點（蛋糕上方留給蠟燭） */
 export const DISH_VIEWBOX: Record<DishId, string> = {
   pancake: "0 48 200 146",
   cake: "0 14 200 174",
   pizza: "0 0 200 204",
+  sundae: "0 36 200 158",
+  burger: "0 68 200 126",
 };
 
 export function DishBase({ id }: { id: DishId }) {
   if (id === "pancake") return <Pancakes />;
   if (id === "cake") return <Cake />;
+  if (id === "sundae") return <Sundae />;
+  if (id === "burger") return <BurgerBun />;
   return <PizzaBase />;
 }
 
