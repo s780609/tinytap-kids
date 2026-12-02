@@ -2,17 +2,22 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   BALL_R,
+  MAX_BALLS,
   PLUNGER_MAX_PULL,
   PLUNGER_REST_Y,
   TABLE_H,
   TABLE_W,
+  activeMoons,
+  ballCount,
   createTable,
   isBallOnPlunger,
   launchBall,
   releasePlunger,
   resetBall,
   setPlungerPull,
+  startMultiball,
   stepTable,
+  type Ball,
   type PinballEvent,
   type Table,
 } from "./pinballPhysics.ts";
@@ -152,12 +157,13 @@ test("長時間亂按擋板：彈珠永遠在檯面範圍內、數值不會壞�
       if (e.type === "drain") drains++;
       if (e.type === "bumper" || e.type === "rollover" || e.type === "bonus") score += e.score;
     }
-    const b = table.ball;
-    if (b) {
+    for (const b of [table.ball, ...table.extras]) {
+      if (!b) continue;
       assert.ok(Number.isFinite(b.x) && Number.isFinite(b.y), "座標應為有限數值");
       assert.ok(b.x > 0 && b.x < TABLE_W, `x 超出範圍：${b.x} (frame ${i})`);
       assert.ok(b.y > -5 && b.y < TABLE_H + 60, `y 超出範圍：${b.y} (frame ${i})`);
     }
+    assert.ok(ballCount(table) <= MAX_BALLS);
   }
   assert.ok(score > 0, "三分鐘內應該有得分");
   assert.ok(drains > 0, "應該會掉球（不是卡住）");
@@ -352,11 +358,11 @@ test("慢速滾進黑洞會被傳送到白洞再吐出來；高速通過不會�
   table.ball = { x: w.x, y: w.y - 40, vx: 0, vy: 200, inLane: false };
   const events = run(table, 0.3);
   assert.ok(types(events).includes("wormhole"));
-  assert.ok(table.warp, "應該正在傳送中");
+  assert.ok(table.ball!.warpUntil !== undefined, "應該正在傳送中");
   assert.ok(Math.hypot(table.ball!.x - w.outX, table.ball!.y - w.outY) < 1, "彈珠應在白洞");
   const after = run(table, 1);
   assert.ok(types(after).includes("warpOut"));
-  assert.equal(table.warp, null);
+  assert.equal(table.ball!.warpUntil, undefined);
   assert.ok(table.ball!.y > w.outY, "吐出後應往下掉");
 
   const fast = createTable();
@@ -424,7 +430,7 @@ test("右擋板打得到坡道入口", () => {
 
 test("任務：打倒三個靶 → 進黑洞 → 衝上坡道，完成後升一級並重新開始", () => {
   const table = createTable();
-  assert.deepEqual(table.mission, { stage: 0, rank: 1 });
+  assert.deepEqual(table.mission, { stage: 0, rank: 1, progress: 0 });
 
   // 順序不對不會推進
   const w = table.wormhole;
@@ -446,5 +452,104 @@ test("任務：打倒三個靶 → 進黑洞 → 衝上坡道，完成後升一�
   events.push(...run(table, 1.5));
   const done = events.find((ev) => ev.type === "missionComplete");
   assert.ok(done && done.type === "missionComplete" && done.rank === 2 && done.score > 0);
-  assert.deepEqual(table.mission, { stage: 0, rank: 2 });
+  assert.deepEqual(table.mission, { stage: 0, rank: 2, progress: 0 });
+});
+
+/** 依序滾過四顆星星，把燈全部點亮 */
+function lightAllStars(table: Table): PinballEvent[] {
+  const events: PinballEvent[] = [];
+  for (const r of table.rollovers) {
+    table.ball = { x: r.x, y: r.y - 30, vx: 0, vy: 300, inLane: false };
+    events.push(...run(table, 0.15));
+  }
+  return events;
+}
+
+test("流星雨：星星全亮後從白洞一顆一顆多放彈珠出來，最多 MAX_BALLS 顆", () => {
+  const table = createTable();
+  const events = lightAllStars(table);
+  const mb = events.find((e) => e.type === "multiball");
+  assert.ok(mb && mb.type === "multiball" && mb.balls === MAX_BALLS);
+  assert.equal(ballCount(table), MAX_BALLS);
+  assert.ok(table.extras.every((e) => e.warpUntil !== undefined), "剛開始都還在白洞裡");
+  // 主彈珠拿去放在安全的地方，看多出來的彈珠出來
+  table.ball = { x: 200, y: 500, vx: 0, vy: 0, inLane: false };
+  const out = run(table, 1.5);
+  assert.ok(out.filter((e) => e.type === "warpOut").length >= MAX_BALLS - 1);
+  assert.ok(table.extras.every((e) => e.warpUntil === undefined));
+  // 已經滿了不會再多放
+  assert.equal(startMultiball(table), 0);
+});
+
+test("流星雨中掉了一顆只是少一顆（ballLost），全部掉光才算掉球", () => {
+  const table = createTable();
+  const cx = (table.flippers.left.px + table.flippers.right.px) / 2;
+  const falling = (): Ball => ({ x: cx, y: 600, vx: 0, vy: 200, inLane: false });
+  table.ball = { x: 200, y: 500, vx: 0, vy: 0, inLane: false };
+  table.extras = [falling()];
+  let events = run(table, 1);
+  assert.ok(types(events).includes("ballLost"));
+  assert.ok(!types(events).includes("drain"));
+  assert.ok(table.ball);
+
+  // 主彈珠掉了，由多出來的那顆遞補
+  const keep = { x: 200, y: 300, vx: 0, vy: 0, inLane: false };
+  table.ball = falling();
+  table.extras = [keep];
+  events = run(table, 0.6);
+  assert.ok(types(events).includes("ballLost"));
+  assert.ok(!types(events).includes("drain"));
+  assert.equal(table.ball, keep);
+  assert.equal(table.extras.length, 0);
+
+  table.ball = falling();
+  events = run(table, 1);
+  assert.ok(types(events).includes("drain"));
+  assert.equal(table.ball, null);
+});
+
+test("兩顆彈珠相撞會彈開，不會重疊", () => {
+  const table = createTable();
+  table.ball = { x: 150, y: 420, vx: 300, vy: 0, inLane: false };
+  table.extras = [{ x: 220, y: 420, vx: -300, vy: 0, inLane: false }];
+  run(table, 0.25);
+  const a = table.ball!;
+  const b = table.extras[0];
+  assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= BALL_R * 2 - 0.5, "不應重疊");
+  assert.ok(a.vx < 0 && b.vx > 0, "撞到之後應該往反方向彈開");
+});
+
+test("升到第 2 級出現一顆繞圈圈的小衛星，撞到會彈開並算星球任務", () => {
+  const table = createTable();
+  assert.equal(activeMoons(table), 0);
+  table.mission.rank = 2;
+  table.ball = null;
+  assert.equal(activeMoons(table), 1);
+  run(table, 0.1);
+  const m = table.moons[0];
+  const x0 = m.x;
+  const y0 = m.y;
+  run(table, 0.5);
+  assert.ok(Math.hypot(m.x - x0, m.y - y0) > 5, "小衛星應該會動");
+  assert.ok(Math.hypot(m.x - m.cx, m.y - m.cy) <= Math.max(m.orbitX, m.orbitY) + 1e-6);
+
+  // 從小衛星現在的位置正上方把彈珠丟下去（它轉得慢，0.1 秒內撞得到）
+  table.ball = { x: m.x, y: m.y - 40, vx: 0, vy: 400, inLane: false };
+  const events = run(table, 0.12);
+  const hit = events.find((e) => e.type === "bumper" && e.id === m.id);
+  assert.ok(hit, "應撞到小衛星");
+  assert.ok(events.some((e) => e.type === "missionProgress"), "第 2 級的任務是撞星球");
+});
+
+test("階級越高同樣的東西分數越多", () => {
+  const score = (rank: number) => {
+    const table = createTable();
+    table.mission.rank = rank;
+    const b = table.bumpers[0];
+    table.ball = { x: b.x, y: b.y - 50, vx: 0, vy: 300, inLane: false };
+    const hit = run(table, 0.2).find((e) => e.type === "bumper");
+    return hit && hit.type === "bumper" ? hit.score : 0;
+  };
+  assert.equal(score(1), 100);
+  assert.equal(score(3), 300);
 });

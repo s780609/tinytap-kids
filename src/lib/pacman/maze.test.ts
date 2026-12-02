@@ -69,6 +69,16 @@ for (const m of ALL) {
     }
   });
 
+  test(`${name}：沒有四面都是通道的單格小柱子`, () => {
+    for (let r = 1; r < ROWS - 1; r++) {
+      for (let c = 1; c < COLS - 1; c++) {
+        if (charAt(m, c, r) !== "#") continue;
+        const around = [0, 1, 2, 3].filter((d) => isOpen(m, c + DX[d], r + DY[d])).length;
+        assert.ok(around < 4, `(${c},${r})`);
+      }
+    }
+  });
+
   test(`${name}：所有通道都連得到出生點，最外圈只有隧道是開的`, () => {
     const start = m.pacStart;
     const seen = new Set<string>([`${start.col},${start.row}`]);

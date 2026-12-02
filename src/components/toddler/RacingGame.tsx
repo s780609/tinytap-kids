@@ -356,7 +356,6 @@ export default function RacingGame() {
       }
     };
     pauseApiRef.current = setPause;
-    (window as unknown as { __debug: unknown }).__debug = { s, fx };
 
     const onKeyDown = (e: KeyboardEvent) => {
       const h = holdRef.current;
@@ -688,7 +687,7 @@ export default function RacingGame() {
 
       {/* 左邊：離終點還有多遠 */}
       <div
-        className="pointer-events-none fixed top-24 bottom-44 left-3 z-20 w-3 rounded-full bg-white/70 shadow landscape:bottom-36"
+        className="pointer-events-none fixed top-24 bottom-44 left-3 z-20 w-3 rounded-full bg-white/70 shadow ring-1 ring-black/10 landscape:bottom-36"
         aria-hidden
       >
         <div className="absolute -top-6 -left-1.5 text-lg leading-none">🏁</div>

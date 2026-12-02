@@ -6,6 +6,10 @@ import {
   MAX_ITEMS,
   ROUNDS_PER_LEVEL,
   addStar,
+  askText,
+  cheerText,
+  fitSize,
+  itemTotal,
   completeLevel,
   countPhrase,
   emptyProgress,
@@ -183,4 +187,40 @@ test("進度：星星、貼紙、壞掉的資料", () => {
     done: { more5: 2 },
     last: "count5",
   });
+});
+
+test("fitSize：放得下、有上下限", () => {
+  assert.equal(fitSize(500, 100, 5, 1), 80);
+  assert.equal(fitSize(1000, 1000, 1, 1), 120);
+  assert.equal(fitSize(50, 50, 5, 2), 28);
+  assert.equal(fitSize(0, 300, 3, 1), 28);
+  for (const [w, h, c, r] of [
+    [350, 300, 5, 2],
+    [480, 240, 5, 2],
+    [200, 150, 3, 2],
+  ]) {
+    const s = fitSize(w, h, c, r);
+    assert.ok(s * c <= w && s * r <= h, `${w}x${h}`);
+  }
+});
+
+test("askText／cheerText：題目與答對時唸的話", () => {
+  const count: Round = { mode: "count", kind: "duck", count: 3, answer: 3, options: [2, 3, 4] };
+  assert.equal(askText(count), "有幾隻小鴨？");
+  assert.equal(cheerText(count), "三隻小鴨！");
+  const give: Round = { mode: "give", kind: "cookie", target: 2, pile: 4 };
+  assert.equal(askText(give), "拿兩塊餅乾放到盤子上");
+  assert.equal(askText(give, true), "拿 2 塊餅乾放到盤子上");
+  assert.equal(cheerText(give), "拿好了，兩塊餅乾！");
+  const plus: Round = { mode: "plus", kind: "star", a: 3, b: 1, answer: 4, options: [3, 4, 5] };
+  assert.equal(askText(plus), "一共有幾顆星星？");
+  assert.equal(cheerText(plus), "三加一等於四！");
+  const cmp: Round = { mode: "compare", left: { kind: "fish", count: 5 }, right: { kind: "car", count: 2 }, answer: "left" };
+  assert.equal(askText(cmp), "哪一邊比較多？");
+  assert.equal(cheerText(cmp), "對！五條小魚比較多！");
+  assert.equal(itemTotal(cmp), 7);
+  assert.equal(itemTotal(give), 4);
+  assert.equal(itemTotal(plus), 4);
+  // 每一關出的題目都有字可以唸
+  for (const l of LEVELS) for (const r of sample(l.id, 20)) assert.ok(askText(r).length > 0 && cheerText(r).length > 0);
 });

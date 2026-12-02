@@ -4,6 +4,8 @@ const SWOOP_IN = 50;
 const SWOOP_SPEED = 2.2;
 const SWOOP_R = 40;
 const SWOOP_TURN = 0.04;
+/** 俯衝機從畫面上方降到定位要幾 tick */
+export const DIVE_ENTER = 50;
 
 /** 敵人出生後第 age tick 的位置；scroll 為地面每 tick 捲動距離（地面單位用） */
 export function pathPos(p: Path, age: number, scroll: number): { x: number; y: number } {
@@ -36,6 +38,12 @@ export function pathPos(p: Path, age: number, scroll: number): { x: number; y: n
       if (age <= enter + p.stay) return { x: p.x, y: p.y };
       const k = age - enter - p.stay;
       return { x: p.x, y: p.y + p.leave * 0.02 * k * k };
+    }
+    case "dive": {
+      // 減速降到 (x, y) 停住瞄準；之後的直衝由 sim 依玩家位置算
+      if (age >= DIVE_ENTER) return { x: p.x, y: p.y };
+      const k = age / DIVE_ENTER;
+      return { x: p.x, y: -14 + (p.y + 14) * (1 - (1 - k) * (1 - k)) };
     }
     case "boss": {
       // 從上方降下，之後左右慢慢晃

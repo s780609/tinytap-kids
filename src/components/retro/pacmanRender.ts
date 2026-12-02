@@ -399,6 +399,13 @@ export function drawGame(ctx: Ctx, u: number, s: GameState, cache: RenderCache):
     drawItemIcon(ctx, it.kind, cx, cy, u * 0.5);
   }
 
+  if (s.phase === "ready") {
+    // 一般關卡：迷宮名字在鬼屋正下方、「準備！」再下面兩列；先畫字再畫角色，才不會蓋住小精靈
+    if (s.bonus) centerText(ctx, u, `獎勵關・${m.def.name}`, HOUSE_EXIT.row, 0.8, theme.wall);
+    else centerText(ctx, u, m.def.name, FRUIT_TILE.row, 0.75, theme.wall);
+    centerText(ctx, u, s.bonus ? "收集星星！" : "準備！", FRUIT_TILE.row + 2, 0.95, C.ready);
+  }
+
   const dyingAnim = s.phase === "dying" && s.phaseTicks <= DYING_TICKS - DYING_FREEZE;
   const showGhosts = s.phase !== "cleared" && s.phase !== "over" && !dyingAnim;
   if (showGhosts) for (const g of s.ghosts) drawGhost(ctx, u, s, g);
@@ -445,10 +452,6 @@ export function drawGame(ctx: Ctx, u: number, s: GameState, cache: RenderCache):
     ctx.fillText(String(s.popup.points), (s.popup.x + 0.5) * u, (s.popup.y + 0.5) * u);
   }
 
-  if (s.phase === "ready") {
-    centerText(ctx, u, s.bonus ? `獎勵關・${m.def.name}` : m.def.name, HOUSE_EXIT.row, 0.8, theme.wall);
-    centerText(ctx, u, s.bonus ? "收集星星！" : "準備！", s.bonus ? 13 : FRUIT_TILE.row, 0.95, C.ready);
-  }
 
   if (s.phase === "cleared" && s.bonus && s.bonusResult) {
     const res = s.bonusResult;

@@ -305,3 +305,65 @@ export function completeLevel(p: Progress, id: LevelId): Progress {
 export function stickerCount(p: Progress): number {
   return LEVELS.filter((l) => (p.done[l.id] ?? 0) > 0).length;
 }
+
+// ---------- 畫面大小與要唸的話 ----------
+
+/**
+ * 在 w×h 的框裡排 cols×rows 格東西，每個東西可以多大（留一點間隔）。
+ * 最小 28px（還點得到），最大 120px（大螢幕不要大得誇張）。
+ */
+export function fitSize(w: number, h: number, cols: number, rows: number): number {
+  if (w <= 0 || h <= 0 || cols <= 0 || rows <= 0) return 28;
+  const s = Math.min(w / cols, h / rows) * 0.8;
+  return Math.max(28, Math.min(120, Math.floor(s)));
+}
+
+/** 題目怎麼問（唸出來用國字；digits = true 時數字用阿拉伯數字，給畫面顯示） */
+export function askText(r: Round, digits = false): string {
+  switch (r.mode) {
+    case "count": {
+      const k = getKind(r.kind);
+      return `有幾${k.unit}${k.label}？`;
+    }
+    case "compare":
+      return "哪一邊比較多？";
+    case "give": {
+      const k = getKind(r.kind);
+      return digits ? `拿 ${r.target} ${k.unit}${k.label}放到盤子上` : `拿${countPhrase(r.target, k)}放到盤子上`;
+    }
+    case "plus": {
+      const k = getKind(r.kind);
+      return `一共有幾${k.unit}${k.label}？`;
+    }
+  }
+}
+
+/** 答對時唸的話 */
+export function cheerText(r: Round): string {
+  switch (r.mode) {
+    case "count":
+      return `${countPhrase(r.count, getKind(r.kind))}！`;
+    case "compare": {
+      const win = r.answer === "left" ? r.left : r.right;
+      return `對！${countPhrase(win.count, getKind(win.kind))}比較多！`;
+    }
+    case "give":
+      return `拿好了，${countPhrase(r.target, getKind(r.kind))}！`;
+    case "plus":
+      return `${numberWord(r.a)}加${numberWord(r.b)}等於${numberWord(r.answer)}！`;
+  }
+}
+
+/** 這一題畫面上一共有幾個可以點來數的東西（拿幾個的是桌上那一堆） */
+export function itemTotal(r: Round): number {
+  switch (r.mode) {
+    case "count":
+      return r.count;
+    case "compare":
+      return r.left.count + r.right.count;
+    case "give":
+      return r.pile;
+    case "plus":
+      return r.a + r.b;
+  }
+}

@@ -462,7 +462,7 @@ export default function PacmanGame() {
                 </span>
                 {hud.bonusSec >= 0 ? (
                   <span className={`whitespace-nowrap tabular-nums ${hud.bonusSec <= 5 ? "text-[#FF6B6B]" : "text-[#FFE45C]"}`}>
-                    ⭐ 獎勵關 剩 {hud.bonusSec} 秒
+                    ⭐ 剩 {hud.bonusSec} 秒
                   </span>
                 ) : hud.power ? (
                   <span className="whitespace-nowrap tabular-nums" style={{ color: ITEM_INFO[hud.power].color }}>
