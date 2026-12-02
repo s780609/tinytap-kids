@@ -10,6 +10,8 @@ export const DIFFICULTIES: Record<Difficulty, DifficultyConfig> = {
     levelLoss: 99,
     keepMissile: false,
     extraLifeAt: [50000, 150000],
+    revenge: true,
+    keepChain: false,
   },
   easy: {
     id: "easy",
@@ -20,5 +22,7 @@ export const DIFFICULTIES: Record<Difficulty, DifficultyConfig> = {
     levelLoss: 2,
     keepMissile: true,
     extraLifeAt: [30000, 80000, 150000],
+    revenge: false,
+    keepChain: true,
   },
 };

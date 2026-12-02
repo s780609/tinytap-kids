@@ -4,9 +4,9 @@
  */
 import { H, W } from "@/lib/raiden/constants";
 import type { EnemyKind } from "@/lib/raiden/constants";
-import { ENEMIES, isBoss } from "@/lib/raiden/enemies";
-import { BOSS_ENTER, pathPos } from "@/lib/raiden/paths";
-import { BOMB_TICKS, findEnemy } from "@/lib/raiden/sim";
+import { ENEMIES, isBoss, isMid } from "@/lib/raiden/enemies";
+import { BOSS_ENTER, DIVE_ENTER, pathPos } from "@/lib/raiden/paths";
+import { BOMB_TICKS, POP_LIFE, findEnemy } from "@/lib/raiden/sim";
 import type { Enemy, GameState, Item } from "@/lib/raiden/sim";
 import { MAP_ROWS, TILE } from "@/lib/raiden/tilemap";
 import { missileItemKind, weaponItemKind } from "@/lib/raiden/weapons";
@@ -15,16 +15,25 @@ import type { Frame, Sprites } from "./raidenSprites";
 
 type Ctx = CanvasRenderingContext2D;
 
-/** 敵機用哪一架（ships.png 編號）；大魔王放大兩倍 */
+/** 敵機用哪一架（ships.png 編號）；大魔王、小魔王放大兩倍 */
 const SHIP_OF: Partial<Record<EnemyKind, number>> = {
   dart: 10,
   fighter: 9,
   carrier: 17,
   gunship: 7,
+  diver: 11,
+  bomber: 13,
+  mid1: 5,
+  mid2: 8,
+  mid3: 19,
   boss1: 2,
   boss2: 1,
   boss3: 15,
+  boss4: 3,
+  boss5: 14,
 };
+
+const big = (kind: EnemyKind) => isBoss(kind) || isMid(kind);
 const PLAYER_SHIP = 0;
 const TILE_TANK = 28;
 const TILE_BOAT = 29;
@@ -81,7 +90,7 @@ const snap = (a: number) => Math.round(a / (Math.PI / 8)) * (Math.PI / 8);
 // ───────── 背景與雲 ─────────
 
 function drawBackground(ctx: Ctx, s: GameState, sp: Sprites): void {
-  const map = mapCanvas(sp, s.def.terrain);
+  const map = mapCanvas(sp, s.def);
   const mapH = MAP_ROWS * TILE;
   const top = (((mapH - H - Math.round(s.scrollY)) % mapH) + mapH) % mapH;
   const first = Math.min(H, mapH - top);
@@ -100,10 +109,18 @@ function drawBackground(ctx: Ctx, s: GameState, sp: Sprites): void {
 
 const CLOUD_BAND = 160;
 
+const CLOUD_COLOR = {
+  day: "rgba(255,255,255,0.55)",
+  dusk: "rgba(255,190,160,0.45)",
+  snow: "rgba(255,255,255,0.6)",
+  night: "rgba(60,70,110,0.5)",
+} as const;
+
 function drawClouds(ctx: Ctx, s: GameState): void {
   const scroll = s.scrollY * 1.8;
   const base = Math.floor(scroll / CLOUD_BAND);
-  ctx.fillStyle = s.def.terrain === 2 ? "rgba(120,110,100,0.35)" : "rgba(255,255,255,0.55)";
+  const look = s.def.look ?? "day";
+  ctx.fillStyle = look === "day" && s.def.terrain === 2 ? "rgba(120,110,100,0.35)" : CLOUD_COLOR[look];
   for (let i = -1; i <= H / CLOUD_BAND + 1; i++) {
     const b = base - i;
     if (hash(b, 90) < 0.45) continue;
@@ -119,10 +136,24 @@ function drawClouds(ctx: Ctx, s: GameState): void {
   }
 }
 
+/** 雪地關卡飄雪（不存狀態，由 tick 算位置） */
+function drawSnow(ctx: Ctx, s: GameState): void {
+  ctx.fillStyle = "rgba(255,255,255,0.85)";
+  for (let k = 0; k < 36; k++) {
+    const speed = 0.5 + hash(k, 1) * 0.7;
+    const x = (hash(k, 2) * W + Math.sin((s.tick + k * 37) * 0.02) * 10 + W) % W;
+    const y = (hash(k, 3) * H + s.tick * speed) % H;
+    const size = k % 4 === 0 ? 2 : 1;
+    ctx.fillRect(Math.round(x), Math.round(y), size, size);
+  }
+}
+
 // ───────── 敵人 ─────────
 
-/** 飛機朝向：看路線前一刻往哪裡飛；停著時朝下 */
+/** 飛機朝向：看路線前一刻往哪裡飛；停著時朝下；俯衝機瞄準時朝玩家 */
 function heading(s: GameState, e: Enemy): number {
+  if (e.dash) return snap(Math.atan2(e.dash.vy, e.dash.vx) + Math.PI / 2);
+  if (e.path.type === "dive" && e.age >= DIVE_ENTER) return snap(e.aim + Math.PI / 2);
   const prev = pathPos(e.path, Math.max(0, e.age - 3), s.def.scroll);
   const dx = e.x - prev.x;
   const dy = e.y - prev.y;
@@ -159,18 +190,55 @@ function drawGround(ctx: Ctx, s: GameState, sp: Sprites, e: Enemy): void {
   }
 }
 
+/** 水雷：紅色圓球，四根尖刺慢慢轉，中間的燈一閃一閃 */
+function drawMine(ctx: Ctx, s: GameState, e: Enemy): void {
+  const a = e.age * 0.05;
+  for (let k = 0; k < 4; k++) {
+    const t = a + (k * Math.PI) / 2;
+    rect(ctx, OUTLINE, e.x + Math.cos(t) * 6 - 1.5, e.y + Math.sin(t) * 6 - 1.5, 3, 3);
+  }
+  const white = flashing(s, e);
+  circle(ctx, OUTLINE, e.x, e.y, 6);
+  circle(ctx, white ? "#FFFFFF" : "#C62828", e.x, e.y, 4.5);
+  rect(ctx, "#EF9A9A", e.x - 2, e.y - 3, 2, 1);
+  if (Math.floor(e.age / 12) % 2 === 0) rect(ctx, "#FFEB3B", e.x - 1, e.y - 1, 2, 2);
+}
+
+/** 俯衝機瞄準時，朝玩家畫一條一閃一閃的虛線提醒 */
+function drawDiveAim(ctx: Ctx, s: GameState, e: Enemy): void {
+  if (e.path.type !== "dive" || e.dash || e.age < DIVE_ENTER || Math.floor(s.tick / 4) % 2 === 1) return;
+  const dx = Math.cos(e.aim);
+  const dy = Math.sin(e.aim);
+  for (let d = 14; d < 90; d += 8) rect(ctx, "rgba(255,82,82,0.8)", e.x + dx * d - 1, e.y + dy * d - 1, 2, 2);
+}
+
 function drawAir(ctx: Ctx, s: GameState, sp: Sprites, e: Enemy): void {
+  if (e.kind === "mine") {
+    drawMine(ctx, s, e);
+    return;
+  }
   const n = SHIP_OF[e.kind] ?? 9;
   const f = ship(sp, n);
   const boss = isBoss(e.kind);
-  const scale = boss ? 2 : 1;
+  const large = big(e.kind);
+  const scale = large ? 2 : 1;
   const rot = boss ? Math.PI : heading(s, e);
+  drawDiveAim(ctx, s, e);
   blit(ctx, f, e.x, e.y, rot, scale);
   if (flashing(s, e)) blit(ctx, silhouette(sp, `s${n}`, f, "#FFFFFF"), e.x, e.y, rot, scale, 0.85);
-  if (!boss) return;
-  // 大魔王：第二階段以後一閃一閃變紅；中間有發光的核心
+  if (!large) return;
+  // 大魔王／小魔王：第二階段以後一閃一閃變紅；中間有發光的核心
   if (e.phase > 0 && Math.floor(s.tick / 10) % 2 === 0) blit(ctx, silhouette(sp, `s${n}`, f, "#FF1744"), e.x, e.y, rot, scale, 0.35);
   const pulse = 3 + Math.sin(s.tick * 0.2) * 1.5;
+  if (!boss) {
+    circle(ctx, OUTLINE, e.x, e.y + 2, pulse + 1.5);
+    circle(ctx, e.phase > 0 ? "#FF1744" : "#40C4FF", e.x, e.y + 2, pulse * 0.8);
+    return;
+  }
+  if (e.kind === "boss5") {
+    // 兩側的砲艙（扇形彈從這裡出來）
+    for (const side of [-1, 1]) blit(ctx, tile(sp, TILE_TURRET), e.x + side * 34, e.y + 4);
+  }
   if (e.kind === "boss3") {
     for (let k = 0; k < 4; k++) {
       const a = s.tick * 0.03 + (k * Math.PI) / 2;
@@ -189,13 +257,48 @@ function drawShadow(ctx: Ctx, sp: Sprites, f: Frame, key: string, x: number, y: 
   blit(ctx, silhouette(sp, key, f, "#000000"), x + lift * 0.6, y + lift, rot, scale * 0.8, 0.25);
 }
 
+/** 上方血條：大魔王紅色長條，小魔王橘色短條 */
 function drawBossBar(ctx: Ctx, s: GameState): void {
-  const boss = s.enemies.find((e) => isBoss(e.kind) && e.hp > 0);
-  if (!boss || boss.age < BOSS_ENTER) return;
-  rect(ctx, OUTLINE, 18, 4, 204, 8);
-  rect(ctx, "#5C1A1A", 20, 6, 200, 4);
-  rect(ctx, "#FF1744", 20, 6, 200 * (boss.hp / boss.maxHp), 4);
-  rect(ctx, "#FF8A80", 20, 6, 200 * (boss.hp / boss.maxHp), 1);
+  let target: Enemy | undefined;
+  for (const e of s.enemies) {
+    if (e.hp <= 0) continue;
+    if (isBoss(e.kind) && e.age >= BOSS_ENTER) {
+      target = e;
+      break;
+    }
+    if (!target && isMid(e.kind) && e.y > 0) target = e;
+  }
+  if (!target) return;
+  const boss = isBoss(target.kind);
+  const w = boss ? 200 : 120;
+  const x = (W - w) / 2;
+  const k = Math.max(0, target.hp / target.maxHp);
+  rect(ctx, OUTLINE, x - 2, 4, w + 4, 8);
+  rect(ctx, boss ? "#5C1A1A" : "#5A3300", x, 6, w, 4);
+  rect(ctx, boss ? "#FF1744" : "#FF9100", x, 6, w * k, 4);
+  rect(ctx, boss ? "#FF8A80" : "#FFD180", x, 6, w * k, 1);
+}
+
+/** 飄起來的得分（勳章、小魔王、大隻的敵人） */
+function drawPops(ctx: Ctx, s: GameState): void {
+  if (s.pops.length === 0) return;
+  ctx.font = "bold 8px monospace";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.strokeStyle = OUTLINE;
+  ctx.lineWidth = 2;
+  ctx.lineJoin = "round";
+  for (const t of s.pops) {
+    const fade = t.age > POP_LIFE - 12 ? (POP_LIFE - t.age) / 12 : 1;
+    ctx.globalAlpha = fade;
+    const text = String(t.value);
+    const x = Math.round(Math.max(14, Math.min(W - 14, t.x)));
+    const y = Math.round(t.y);
+    ctx.strokeText(text, x, y);
+    ctx.fillStyle = t.value >= 5000 ? "#FFD54F" : "#FFFFFF";
+    ctx.fillText(text, x, y);
+  }
+  ctx.globalAlpha = 1;
 }
 
 // ───────── 道具、子彈、玩家 ─────────
@@ -309,6 +412,7 @@ function drawShots(ctx: Ctx, s: GameState, sp: Sprites): void {
 export function drawGame(ctx: Ctx, s: GameState, sp: Sprites): void {
   ctx.imageSmoothingEnabled = false;
   ctx.lineCap = "butt";
+  ctx.lineJoin = "miter";
   drawBackground(ctx, s, sp);
 
   // 地面：戰車、砲台、道具
@@ -317,13 +421,18 @@ export function drawGame(ctx: Ctx, s: GameState, sp: Sprites): void {
   // 空中單位的影子（落在地面上、比本體小一點）
   for (const e of s.enemies) {
     if (e.hp <= 0 || ENEMIES[e.kind].ground) continue;
+    if (e.kind === "mine") {
+      circle(ctx, "rgba(0,0,0,0.25)", e.x + 6, e.y + 10, 4);
+      continue;
+    }
     const n = SHIP_OF[e.kind] ?? 9;
-    const boss = isBoss(e.kind);
-    drawShadow(ctx, sp, ship(sp, n), `s${n}`, e.x, e.y, boss ? Math.PI : heading(s, e), boss ? 2 : 1, boss ? 26 : 16);
+    const large = big(e.kind);
+    drawShadow(ctx, sp, ship(sp, n), `s${n}`, e.x, e.y, isBoss(e.kind) ? Math.PI : heading(s, e), large ? 2 : 1, large ? 26 : 16);
   }
   if (s.player.alive) drawShadow(ctx, sp, ship(sp, PLAYER_SHIP), `s${PLAYER_SHIP}`, s.player.x, s.player.y, 0, 1, 18);
 
   drawClouds(ctx, s);
+  if (s.def.look === "snow") drawSnow(ctx, s);
   for (const it of s.items) drawItem(ctx, sp, it, s.tick);
   drawShots(ctx, s, sp);
   drawPlasma(ctx, s);
@@ -338,10 +447,14 @@ export function drawGame(ctx: Ctx, s: GameState, sp: Sprites): void {
     blit(ctx, tile(sp, frame), b.x, b.y, 0, scale, k > 0.8 ? 0.6 : 1);
   }
 
+  // 一般子彈粉紅色；種子彈青色，還沒射出前會一脹一縮提醒
+  const throb = Math.floor(s.tick / 4) % 2;
   for (const b of s.ebullets) {
-    circle(ctx, OUTLINE, b.x, b.y, b.r + 1.5);
-    circle(ctx, "#FF4D8D", b.x, b.y, b.r + 0.5);
-    circle(ctx, "#FFE0EC", b.x - 0.5, b.y - 0.5, b.r - 1.2);
+    const seed = !!b.launch;
+    const r = b.wait ? b.r + throb * 0.8 : b.r;
+    circle(ctx, OUTLINE, b.x, b.y, r + 1.5);
+    circle(ctx, seed ? "#18FFFF" : "#FF4D8D", b.x, b.y, r + 0.5);
+    circle(ctx, seed ? "#E0FFFF" : "#FFE0EC", b.x - 0.5, b.y - 0.5, r - 1.2);
   }
 
   if (s.bomb) {
@@ -355,5 +468,6 @@ export function drawGame(ctx: Ctx, s: GameState, sp: Sprites): void {
     ctx.stroke();
   }
 
+  drawPops(ctx, s);
   drawBossBar(ctx, s);
 }
