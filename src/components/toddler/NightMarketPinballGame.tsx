@@ -961,7 +961,7 @@ export default function NightMarketPinballGame() {
           onClick={() => setBookOpen(false)}
         >
           <div
-            className="bg-[#FFF8E1] rounded-3xl p-5 mx-4 max-w-md w-full max-h-[92vh] overflow-y-auto border-4 border-[#FB8C00] shadow-2xl animate-bounce-in"
+            className="bg-[#FFF8E1] rounded-3xl p-5 landscape:p-4 mx-4 max-w-md landscape:max-w-2xl w-full max-h-[92vh] overflow-y-auto border-4 border-[#FB8C00] shadow-2xl animate-bounce-in"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-3">
@@ -970,7 +970,7 @@ export default function NightMarketPinballGame() {
                 {kinds} / {ALL_STICKERS.length}
               </span>
             </div>
-            <div className="grid grid-cols-5 gap-2">
+            <div className="grid grid-cols-5 landscape:grid-cols-10 gap-2">
               {ALL_STICKERS.map((s) => {
                 const n = book[s.id] ?? 0;
                 return (

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clearedRatio, createGrid, wipeAt, wipeLine } from "./wipeGrid.ts";
+import { clearedRatio, createGrid, regionRatio, wipeAt, wipeLine } from "./wipeGrid.ts";
+import { COVER_FLECKS, COVER_KINDS, PEEK_RATIO, WIPE_SCENES, faceBox, nextScene } from "./wipeScenes.ts";
 
 test("createGrid 依畫面大小與格子大小算出欄列，一開始都沒擦", () => {
   const g = createGrid(100, 50, 10);
@@ -45,4 +46,37 @@ test("整個畫面擦過後比例為 1", () => {
   const g = createGrid(60, 60, 10);
   for (let y = 0; y <= 60; y += 10) wipeLine(g, 0, y, 60, y, 10);
   assert.equal(clearedRatio(g), 1);
+});
+
+test("regionRatio 只算矩形範圍裡擦掉的比例，範圍超出畫面也不會出錯", () => {
+  const g = createGrid(100, 100, 10);
+  assert.equal(regionRatio(g, 0, 0, 100, 100), 0);
+  // 擦左半邊
+  for (let y = 5; y < 100; y += 10) wipeLine(g, 5, y, 45, y, 6);
+  assert.equal(regionRatio(g, 0, 0, 49, 99), 1);
+  assert.equal(regionRatio(g, 50, 0, 99, 99), 0);
+  assert.equal(regionRatio(g, 30, 0, 69, 99), 0.5);
+  assert.equal(regionRatio(g, -50, -50, 200, 200), 0.5);
+});
+
+test("場景照順序輪替，五種遮蓋物都會出現，每種都有碎屑顏色", () => {
+  let s = 0;
+  const seen = new Set<string>();
+  for (let i = 0; i < WIPE_SCENES.length; i++) {
+    seen.add(WIPE_SCENES[s].cover);
+    s = nextScene(s);
+  }
+  assert.equal(s, 0);
+  assert.deepEqual([...seen].sort(), [...COVER_KINDS].sort());
+  assert.equal(new Set(WIPE_SCENES.map((x) => x.id)).size, WIPE_SCENES.length);
+  for (const k of COVER_KINDS) assert.ok(COVER_FLECKS[k].length > 0);
+  // 相鄰兩個場景的遮蓋物不一樣
+  for (let i = 0; i < WIPE_SCENES.length; i++) {
+    assert.notEqual(WIPE_SCENES[i].cover, WIPE_SCENES[nextScene(i)].cover);
+  }
+});
+
+test("faceBox 置中、用短邊算大小；擦開臉的門檻比整片擦完低", () => {
+  assert.deepEqual(faceBox(200, 400, 0.5), [50, 150, 150, 250]);
+  assert.ok(PEEK_RATIO > 0 && PEEK_RATIO < 0.65);
 });
