@@ -962,10 +962,15 @@ export default function SandGame() {
 
   /** 海浪：從沙盤的一邊打上來再退回去，每次換一邊 */
   const handleWave = () => {
-    if (waveRef.current || !gridRef.current) return;
+    audioManager.init();
+    if (!gridRef.current) return;
+    // 浪還沒退完：只回應一聲，不疊第二道
+    if (waveRef.current) {
+      audioManager.bubble();
+      return;
+    }
     waveRef.current = createWave(waveDirRef.current);
     waveDirRef.current = waveDirRef.current === 1 ? -1 : 1;
-    audioManager.init();
     audioManager.whoosh();
   };
 

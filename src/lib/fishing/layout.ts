@@ -35,6 +35,8 @@ export interface PondLayout {
   reel: Point & { size: number };
   /** 撿到的垃圾排在草地上的第一格 */
   junk: Point;
+  /** 連續釣到的格子（中心） */
+  streak: Point;
   /** 訊息泡泡與「收下 / 丟回去」面板的水平中心 */
   centerX: number;
   /** 「收下 / 丟回去」面板的底邊離畫面底部多遠 */
@@ -71,6 +73,7 @@ export function computeLayout(w: number, h: number): PondLayout {
       bait: { x: w - 46, y: top + 58 },
       reel: { x: x0 + side / 2, y: top + (h - top) / 2 - 16, size: reelSize },
       junk: { x: w - 130, y: h - 42 },
+      streak: { x: w - 46, y: top + 120 },
       centerX: pond.x + pond.w / 2,
       choiceBottom: 20,
     };
@@ -87,6 +90,7 @@ export function computeLayout(w: number, h: number): PondLayout {
     bucket: { x: 62, y: h - 96 },
     bin: { x: w - 56, y: h - 66 },
     bait: { x: Math.round(Math.min(w / 2 - 44, 166)), y: h - 46 },
+    streak: { x: Math.round(Math.min(w / 2 - 44, 166)), y: h - HUD_HEIGHT + 26 },
     reel: { x: w - 96, y: h - 128, size: 160 },
     junk: { x: w - 130, y: h - 42 },
     centerX: w / 2,

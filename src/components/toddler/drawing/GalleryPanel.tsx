@@ -67,7 +67,8 @@ export default function GalleryPanel({
         className="bg-white rounded-3xl shadow-2xl w-full max-w-2xl max-h-full flex flex-col overflow-hidden animate-bounce-in"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
+        {/* 橫向時左上角的返回鍵會蓋到標題列，左邊多留一點空 */}
+        <div className="flex items-center justify-between px-4 landscape:pl-12 py-3 border-b border-gray-100">
           {selected ? (
             <button
               className="h-10 px-3 rounded-full bg-gray-100 font-bold text-gray-600 text-sm"
