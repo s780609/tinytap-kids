@@ -3,6 +3,16 @@
  * 座標為檯面邏輯座標：寬 TABLE_W、高 TABLE_H，y 向下。
  */
 
+import {
+  advanceMission,
+  createMission,
+  goalRemaining,
+  moonCountForRank,
+  rankMultiplier,
+  type GoalKind,
+  type MissionState,
+} from "./missions.ts";
+
 export const TABLE_W = 400;
 export const TABLE_H = 700;
 export const BALL_R = 9;
@@ -48,6 +58,11 @@ const RAMP_HALF_WIDTH = 13;
 const RAMP_RESTITUTION = 0.15;
 /** 彈珠離坡道中線超過這個距離就算離開坡道（掉回下層） */
 const RAMP_LEAVE_DIST = 16;
+/** 流星雨（多球）：檯面上最多同時幾顆彈珠、多出來的彈珠隔多久從白洞出來一顆 */
+export const MAX_BALLS = 3;
+const MULTIBALL_FIRST_DELAY = 0.5;
+const MULTIBALL_STAGGER = 0.45;
+const BALL_RESTITUTION = 0.9;
 
 export interface Segment {
   ax: number;
@@ -63,6 +78,26 @@ export interface Bumper {
   r: number;
   kick: number;
   score: number;
+}
+
+/**
+ * 小衛星：升級後才出現、繞著橢圓軌道轉的小彈射器。
+ * x, y 是現在的位置，每一步依檯面時間更新。
+ */
+export interface Moon {
+  id: string;
+  cx: number;
+  cy: number;
+  orbitX: number;
+  orbitY: number;
+  /** 角速度（rad/s），正負決定轉的方向 */
+  speed: number;
+  phase: number;
+  r: number;
+  kick: number;
+  score: number;
+  x: number;
+  y: number;
 }
 
 /** 擋板上方的三角彈射板：A→B 是會彈的斜面，C 是第三個頂點（另外兩邊是普通牆） */
@@ -130,6 +165,8 @@ export interface Ball {
   inLane: boolean;
   /** 在坡道（上層）上 */
   onRamp?: boolean;
+  /** 正在蟲洞裡（或等著從白洞出來）：到這個檯面時間才吐出來 */
+  warpUntil?: number;
 }
 
 export type PinballEvent =
@@ -144,12 +181,15 @@ export type PinballEvent =
   | { type: "ramp"; score: number; x: number; y: number }
   | { type: "kickback"; side: "left" | "right"; x: number; y: number }
   | { type: "mission"; stage: MissionStage }
+  | { type: "missionProgress"; remaining: number }
   | { type: "missionComplete"; score: number; rank: number }
+  | { type: "multiball"; balls: number }
+  | { type: "ballLost"; remaining: number }
   | { type: "exitLane" }
   | { type: "drain" };
 
-/** 任務進度：0 = 打倒三個靶、1 = 進黑洞、2 = 衝上坡道 */
-export type MissionStage = 0 | 1 | 2;
+/** 任務進度：現在在任務的第幾個目標（0 起算），目標內容見 missions.ts */
+export type MissionStage = number;
 
 export interface Table {
   walls: Segment[];
@@ -159,6 +199,8 @@ export interface Table {
   laneFloor: Segment;
   plunger: { pull: number };
   bumpers: Bumper[];
+  /** 小衛星；只有前 moonCountForRank(階級) 顆會出現 */
+  moons: Moon[];
   rollovers: Rollover[];
   flippers: { left: Flipper; right: Flipper };
   slingshots: Slingshot[];
@@ -168,17 +210,18 @@ export interface Table {
   /** 落靶全倒後，到這個時間重新立起 */
   targetsResetAt: number | null;
   wormhole: Wormhole;
-  /** 彈珠正在蟲洞裡，到 until 才從白洞吐出來 */
-  warp: { until: number } | null;
   warpReadyAt: number;
   warpCount: number;
   ramp: Ramp;
   /** 出球道的救球燈：亮著時掉進去會被彈回來一次 */
   kickbacks: { left: boolean; right: boolean };
-  mission: { stage: MissionStage; rank: number };
+  mission: MissionState;
   /** 檯面經過的時間（秒） */
   time: number;
+  /** 主要的彈珠（發射、拉桿都看這一顆）；檯面上一顆都沒有時是 null */
   ball: Ball | null;
+  /** 流星雨多出來的彈珠；ball 掉了會由這裡遞補，全部掉光才算掉球 */
+  extras: Ball[];
 }
 
 export const ROLLOVER_SCORE = 50;
@@ -351,6 +394,36 @@ export function createTable(): Table {
     laneFloor: { ax: LANE_X, ay: PLUNGER_REST_Y, bx: 390, by: PLUNGER_REST_Y },
     plunger: { pull: 0 },
     bumpers,
+    moons: [
+      {
+        id: "moon-a",
+        cx: 272,
+        cy: 418,
+        orbitX: 38,
+        orbitY: 38,
+        speed: 1.1,
+        phase: 0,
+        r: 11,
+        kick: 380,
+        score: 50,
+        x: 310,
+        y: 418,
+      },
+      {
+        id: "moon-b",
+        cx: FIELD_CX,
+        cy: 172,
+        orbitX: 80,
+        orbitY: 14,
+        speed: -0.8,
+        phase: Math.PI,
+        r: 11,
+        kick: 380,
+        score: 50,
+        x: FIELD_CX - 80,
+        y: 172,
+      },
+    ],
     rollovers,
     flippers: { left: makeFlipper("left"), right: makeFlipper("right") },
     slingshots,
@@ -361,14 +434,14 @@ export function createTable(): Table {
     targets,
     targetsResetAt: null,
     wormhole: { x: FIELD_CX, y: 455, r: 16, outX: FIELD_CX, outY: 195 },
-    warp: null,
     warpReadyAt: 0,
     warpCount: 0,
     ramp: createRamp(),
     kickbacks: { left: true, right: true },
-    mission: { stage: 0, rank: 1 },
+    mission: createMission(),
     time: 0,
     ball: null,
+    extras: [],
   };
 }
 
@@ -406,7 +479,7 @@ export function resetBall(table: Table): void {
   setPlungerPull(table, 0);
   table.kickbacks.left = true;
   table.kickbacks.right = true;
-  table.warp = null;
+  table.extras = [];
   table.ball = {
     x: (LANE_X + 390) / 2,
     y: PLUNGER_REST_Y - BALL_R - 0.5,
@@ -554,28 +627,112 @@ function clampSpeed(b: Ball): void {
   }
 }
 
-function substep(
-  table: Table,
-  h: number,
-  input: { left: boolean; right: boolean },
-  events: PinballEvent[]
-): void {
-  updateFlipper(table.flippers.left, input.left, h);
-  updateFlipper(table.flippers.right, input.right, h);
+/** 檯面上現在有幾顆彈珠（含還在蟲洞裡的） */
+export function ballCount(table: Table): number {
+  return (table.ball ? 1 : 0) + table.extras.length;
+}
 
-  table.time += h;
-  if (table.targetsResetAt !== null && table.time >= table.targetsResetAt) {
-    for (const t of table.targets) t.down = false;
-    table.targetsResetAt = null;
+/** 小衛星現在出現幾顆（跟著階級） */
+export function activeMoons(table: Table): number {
+  return Math.min(table.moons.length, moonCountForRank(table.mission.rank));
+}
+
+/** 這一級的分數：基本分乘上階級倍率 */
+function points(table: Table, base: number): number {
+  return base * rankMultiplier(table.mission.rank);
+}
+
+/** 檯面上發生了某一種事：是現在的任務目標就推進，並發出對應的事件 */
+function missionHit(table: Table, kind: GoalKind, events: PinballEvent[]): void {
+  const m = table.mission;
+  const reward = points(table, MISSION_SCORE);
+  const result = advanceMission(m, kind);
+  if (result === "progress") {
+    events.push({ type: "missionProgress", remaining: goalRemaining(m) });
+  } else if (result === "stage") {
+    events.push({ type: "mission", stage: m.stage });
+  } else if (result === "complete") {
+    // 升級的獎勵：兩邊的救球燈重新點亮
+    table.kickbacks.left = true;
+    table.kickbacks.right = true;
+    events.push({ type: "missionComplete", score: reward, rank: m.rank });
   }
+}
 
-  const b = table.ball;
-  if (!b) return;
+/**
+ * 流星雨：從白洞多放彈珠出來，補到 MAX_BALLS 顆，一顆一顆隔一下才出來。
+ * 檯面上沒有彈珠時不會放；回傳多放了幾顆。
+ */
+export function startMultiball(table: Table): number {
+  if (!table.ball) return 0;
+  const wh = table.wormhole;
+  let added = 0;
+  while (ballCount(table) < MAX_BALLS) {
+    table.extras.push({
+      x: wh.outX,
+      y: wh.outY,
+      vx: 0,
+      vy: 0,
+      inLane: false,
+      warpUntil: table.time + MULTIBALL_FIRST_DELAY + added * MULTIBALL_STAGGER,
+    });
+    added++;
+  }
+  return added;
+}
 
+/** 彈珠撞圓形彈射器（星球、小衛星）：撞到就沿法線往外彈，回傳有沒有撞到 */
+function hitBumper(b: Ball, x: number, y: number, r: number, kick: number): boolean {
+  const dx = b.x - x;
+  const dy = b.y - y;
+  const dist = Math.hypot(dx, dy);
+  const R = r + BALL_R;
+  if (dist >= R) return false;
+  const nx = dist > 1e-6 ? dx / dist : 0;
+  const ny = dist > 1e-6 ? dy / dist : -1;
+  b.x = x + nx * R;
+  b.y = y + ny * R;
+  const vn = b.vx * nx + b.vy * ny;
+  // 去掉法線分量後，沿法線往外彈
+  const out = Math.max(kick, -vn);
+  b.vx = b.vx - vn * nx + out * nx;
+  b.vy = b.vy - vn * ny + out * ny;
+  return true;
+}
+
+/** 兩顆彈珠互撞（質量一樣）：推開重疊的部分，交換法線方向的速度 */
+function collideBalls(a: Ball, b: Ball): void {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist >= BALL_R * 2 || dist < 1e-6) return;
+  const nx = dx / dist;
+  const ny = dy / dist;
+  const push = (BALL_R * 2 - dist) / 2;
+  a.x -= nx * push;
+  a.y -= ny * push;
+  b.x += nx * push;
+  b.y += ny * push;
+  const rel = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+  if (rel >= 0) return;
+  const j = ((1 + BALL_RESTITUTION) / 2) * rel;
+  a.vx += j * nx;
+  a.vy += j * ny;
+  b.vx -= j * nx;
+  b.vy -= j * ny;
+}
+
+/** 彈珠是不是在下層檯面上滾（不在蟲洞裡、不在坡道上） */
+function onField(b: Ball): boolean {
+  return b.warpUntil === undefined && !b.onRamp;
+}
+
+/** 推進一顆彈珠 h 秒 */
+function stepBall(table: Table, b: Ball, h: number, events: PinballEvent[]): void {
   // 在蟲洞裡：時間到才從白洞吐出來
-  if (table.warp) {
-    if (table.time < table.warp.until) return;
-    table.warp = null;
+  if (b.warpUntil !== undefined) {
+    if (table.time < b.warpUntil) return;
+    b.warpUntil = undefined;
     table.warpReadyAt = table.time + WARP_COOLDOWN;
     table.warpCount++;
     b.vx = table.warpCount % 2 === 0 ? 70 : -70;
@@ -603,16 +760,8 @@ function substep(
       b.onRamp = false;
       // 從出口那一端離開才算跑完
       if (ratio > 0.9) {
-        events.push({ type: "ramp", score: RAMP_SCORE, x: b.x, y: b.y });
-        if (table.mission.stage === 2) {
-          table.mission.stage = 0;
-          table.mission.rank++;
-          events.push({
-            type: "missionComplete",
-            score: MISSION_SCORE,
-            rank: table.mission.rank,
-          });
-        }
+        events.push({ type: "ramp", score: points(table, RAMP_SCORE), x: b.x, y: b.y });
+        missionHit(table, "ramp", events);
       }
     }
     return;
@@ -634,22 +783,22 @@ function substep(
   }
 
   for (const bump of table.bumpers) {
-    const dx = b.x - bump.x;
-    const dy = b.y - bump.y;
-    const dist = Math.hypot(dx, dy);
-    const R = bump.r + BALL_R;
-    if (dist < R) {
-      const nx = dist > 1e-6 ? dx / dist : 0;
-      const ny = dist > 1e-6 ? dy / dist : -1;
-      b.x = bump.x + nx * R;
-      b.y = bump.y + ny * R;
-      const vn = b.vx * nx + b.vy * ny;
-      // 去掉法線分量後，沿法線往外彈
-      const out = Math.max(bump.kick, -vn);
-      b.vx = b.vx - vn * nx + out * nx;
-      b.vy = b.vy - vn * ny + out * ny;
-      events.push({ type: "bumper", id: bump.id, score: bump.score, x: bump.x, y: bump.y });
-    }
+    if (!hitBumper(b, bump.x, bump.y, bump.r, bump.kick)) continue;
+    events.push({
+      type: "bumper",
+      id: bump.id,
+      score: points(table, bump.score),
+      x: bump.x,
+      y: bump.y,
+    });
+    missionHit(table, "planets", events);
+  }
+  const moons = activeMoons(table);
+  for (let i = 0; i < moons; i++) {
+    const m = table.moons[i];
+    if (!hitBumper(b, m.x, m.y, m.r, m.kick)) continue;
+    events.push({ type: "bumper", id: m.id, score: points(table, m.score), x: m.x, y: m.y });
+    missionHit(table, "planets", events);
   }
 
   for (const s of table.slingshots) {
@@ -665,7 +814,8 @@ function substep(
     if (vn < SLING_KICK) {
       b.vx += (SLING_KICK - vn) * nx;
       b.vy += (SLING_KICK - vn) * ny;
-      events.push({ type: "slingshot", id: s.id, score: s.score, x: b.x, y: b.y });
+      events.push({ type: "slingshot", id: s.id, score: points(table, s.score), x: b.x, y: b.y });
+      missionHit(table, "slings", events);
     }
   }
 
@@ -676,7 +826,7 @@ function substep(
     events.push({
       type: "target",
       id: t.id,
-      score: TARGET_SCORE,
+      score: points(table, TARGET_SCORE),
       x: t.ax,
       y: (t.ay + t.by) / 2,
     });
@@ -684,11 +834,8 @@ function substep(
       table.targetsResetAt = table.time + TARGET_RESET_SECONDS;
       table.kickbacks.left = true;
       table.kickbacks.right = true;
-      events.push({ type: "targetBank", score: TARGET_BANK_SCORE });
-      if (table.mission.stage === 0) {
-        table.mission.stage = 1;
-        events.push({ type: "mission", stage: 1 });
-      }
+      events.push({ type: "targetBank", score: points(table, TARGET_BANK_SCORE) });
+      missionHit(table, "targets", events);
     }
   }
 
@@ -703,16 +850,13 @@ function substep(
     Math.hypot(b.x - wh.x, b.y - wh.y) < wh.r &&
     Math.hypot(b.vx, b.vy) < WORMHOLE_MAX_SPEED
   ) {
-    events.push({ type: "wormhole", score: WORMHOLE_SCORE, x: wh.x, y: wh.y });
+    events.push({ type: "wormhole", score: points(table, WORMHOLE_SCORE), x: wh.x, y: wh.y });
     b.x = wh.outX;
     b.y = wh.outY;
     b.vx = 0;
     b.vy = 0;
-    table.warp = { until: table.time + WARP_SECONDS };
-    if (table.mission.stage === 1) {
-      table.mission.stage = 2;
-      events.push({ type: "mission", stage: 2 });
-    }
+    b.warpUntil = table.time + WARP_SECONDS;
+    missionHit(table, "wormhole", events);
     return;
   }
 
@@ -734,31 +878,104 @@ function substep(
     }
   }
 
-  for (const r of table.rollovers) {
-    const inside = Math.hypot(b.x - r.x, b.y - r.y) < r.r + BALL_R;
-    const entered = inside && !r.inside;
-    r.inside = inside;
-    if (entered && !r.lit) {
-      r.lit = true;
-      events.push({ type: "rollover", id: r.id, score: ROLLOVER_SCORE, x: r.x, y: r.y });
-      if (table.rollovers.every((x) => x.lit)) {
-        for (const x of table.rollovers) x.lit = false;
-        events.push({ type: "bonus", score: BONUS_SCORE });
-      }
-    }
-  }
-
   if (b.inLane && b.x < LANE_X - BALL_R - 4) {
     b.inLane = false;
-    events.push({ type: "exitLane" });
+    if (b === table.ball) events.push({ type: "exitLane" });
   }
 
   clampSpeed(b);
+}
 
-  if (b.y > TABLE_H + 30) {
-    table.ball = null;
-    events.push({ type: "drain" });
+/** 星星通道燈：任何一顆彈珠「進入」範圍的瞬間點亮；四顆全亮有大獎，並下一場流星雨 */
+function updateRollovers(table: Table, events: PinballEvent[]): void {
+  for (const r of table.rollovers) {
+    const reach = r.r + BALL_R;
+    let inside = false;
+    const b = table.ball;
+    if (b && onField(b) && Math.hypot(b.x - r.x, b.y - r.y) < reach) inside = true;
+    for (const e of table.extras) {
+      if (!inside && onField(e) && Math.hypot(e.x - r.x, e.y - r.y) < reach) inside = true;
+    }
+    const entered = inside && !r.inside;
+    r.inside = inside;
+    if (!entered || r.lit) continue;
+    r.lit = true;
+    events.push({
+      type: "rollover",
+      id: r.id,
+      score: points(table, ROLLOVER_SCORE),
+      x: r.x,
+      y: r.y,
+    });
+    if (table.rollovers.every((x) => x.lit)) {
+      for (const x of table.rollovers) x.lit = false;
+      events.push({ type: "bonus", score: points(table, BONUS_SCORE) });
+      missionHit(table, "stars", events);
+      const added = startMultiball(table);
+      if (added > 0) events.push({ type: "multiball", balls: ballCount(table) });
+    }
   }
+}
+
+const drained = (b: Ball) => b.y > TABLE_H + 30;
+
+/** 把掉出檯面的彈珠拿掉；還有別顆就只是少一顆（ballLost），全部掉光才算掉球（drain） */
+function removeDrained(table: Table, events: PinballEvent[]): void {
+  let lost = 0;
+  for (let i = table.extras.length - 1; i >= 0; i--) {
+    if (drained(table.extras[i])) {
+      table.extras.splice(i, 1);
+      lost++;
+    }
+  }
+  if (table.ball && drained(table.ball)) {
+    const next = table.extras.shift();
+    table.ball = next ?? null;
+    if (next) lost++;
+    else events.push({ type: "drain" });
+  }
+  for (let i = 0; i < lost && table.ball; i++) {
+    events.push({ type: "ballLost", remaining: ballCount(table) });
+  }
+}
+
+function substep(
+  table: Table,
+  h: number,
+  input: { left: boolean; right: boolean },
+  events: PinballEvent[]
+): void {
+  updateFlipper(table.flippers.left, input.left, h);
+  updateFlipper(table.flippers.right, input.right, h);
+
+  table.time += h;
+  if (table.targetsResetAt !== null && table.time >= table.targetsResetAt) {
+    for (const t of table.targets) t.down = false;
+    table.targetsResetAt = null;
+  }
+  const moons = activeMoons(table);
+  for (let i = 0; i < moons; i++) {
+    const m = table.moons[i];
+    const a = m.phase + m.speed * table.time;
+    m.x = m.cx + m.orbitX * Math.cos(a);
+    m.y = m.cy + m.orbitY * Math.sin(a);
+  }
+
+  const b = table.ball;
+  if (!b) return;
+  stepBall(table, b, h, events);
+  const extras = table.extras;
+  if (extras.length > 0) {
+    for (const e of extras) stepBall(table, e, h, events);
+    for (let i = 0; i < extras.length; i++) {
+      if (onField(b) && onField(extras[i])) collideBalls(b, extras[i]);
+      for (let k = i + 1; k < extras.length; k++) {
+        if (onField(extras[i]) && onField(extras[k])) collideBalls(extras[i], extras[k]);
+      }
+    }
+  }
+  updateRollovers(table, events);
+  removeDrained(table, events);
 }
 
 /** 推進 dt 秒（內部切成小步避免穿牆），回傳這段時間發生的事件 */

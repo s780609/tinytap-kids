@@ -14,6 +14,7 @@ import {
   SLOT_SCORES,
   SLOT_TOP_Y,
   SLOT_W,
+  STAR_PINS,
   TABLE_H,
   TABLE_W,
   DROP_X,
@@ -482,4 +483,66 @@ test("isNearDropHole：放在投珠口附近才算投進去", () => {
   assert.ok(isNearDropHole(DROP_X - 30, DROP_Y + 20), "小孩手指不準，附近也算");
   assert.equal(isNearDropHole(200, 400), false);
   assert.equal(isNearDropHole(DROP_X, PLUNGER_REST_Y), false);
+});
+
+// ---------- 幸運星釘 ----------
+
+/** 從某根釘子正上方偏一點點把彈珠丟下去，保證撞到它 */
+function dropOnPin(table: NightMarketTable, x: number, y: number): NightMarketEvent[] {
+  drop(table, x + 2, y - 30, 0, 50);
+  return run(table, 0.3);
+}
+
+test("幸運星釘是釘子陣裡的三根釘子，不會多出新的釘子", () => {
+  const table = createTable();
+  const stars = table.pins.filter((p) => p.star !== undefined);
+  assert.equal(stars.length, STAR_PINS.length);
+  assert.equal(table.pins.length, 52);
+  for (const [x, y] of STAR_PINS) assert.ok(stars.some((p) => p.x === x && p.y === y));
+  assert.deepEqual(table.starLit, [false, false, false]);
+  assert.equal(table.lucky, false);
+});
+
+test("碰到幸運星釘會點亮；三根都亮，這顆彈珠變成彩虹彈珠，落格時算 lucky，星釘熄掉重來", () => {
+  const table = createTable();
+  const [a, b, c] = STAR_PINS;
+  let events = dropOnPin(table, a[0], a[1]);
+  assert.ok(events.some((e) => e.type === "star" && e.index === 0));
+  assert.deepEqual(table.starLit, [true, false, false]);
+  // 已經亮的再碰不會重複觸發
+  events = dropOnPin(table, a[0], a[1]);
+  assert.ok(!events.some((e) => e.type === "star"));
+  dropOnPin(table, b[0], b[1]);
+  events = dropOnPin(table, c[0], c[1]);
+  assert.ok(types(events).includes("lucky"));
+  assert.equal(table.lucky, true);
+  assert.deepEqual(table.starLit, [false, false, false]);
+
+  // 彩虹彈珠落格：slot 事件帶 lucky，之後變回普通彈珠
+  const { slot } = runUntilSlot(table, 20);
+  assert.ok(slot, "應該落格");
+  assert.equal(slot.lucky, true);
+  assert.equal(table.lucky, false);
+
+  // 下一顆普通彈珠落格不算 lucky
+  drop(table, slotCenter(0), SLOT_TOP_Y - 20);
+  const next = runUntilSlot(table, 10).slot;
+  assert.ok(next && next.lucky === false);
+});
+
+test("彩虹彈珠還在跑的時候，碰到星釘不會先幫下一輪點燈", () => {
+  const table = createTable();
+  table.lucky = true;
+  const [a] = STAR_PINS;
+  const events = dropOnPin(table, a[0], a[1]);
+  assert.ok(!events.some((e) => e.type === "star"));
+  assert.deepEqual(table.starLit, [false, false, false]);
+});
+
+test("掉進格子時還帶著橫向速度，也會很快停好結算（不會在格子裡滾好幾秒）", () => {
+  const table = createTable();
+  drop(table, slotCenter(6), SLOT_TOP_Y + 10, 60, 0);
+  const { slot } = runUntilSlot(table, 1.8);
+  assert.ok(slot, "1.8 秒內應該落定");
+  assert.equal(slot.slot, 6);
 });

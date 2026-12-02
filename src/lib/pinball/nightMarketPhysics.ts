@@ -59,10 +59,23 @@ const SETTLE_SECONDS = 0.4;
 const STUCK_SECONDS = 0.8;
 const NUDGE_VX = 90;
 const NUDGE_VY = -120;
+/** 格子裡鋪著絨布：左右滾的速度每秒衰減這麼多，彈珠才不會在格子裡滾來滾去好幾秒才停 */
+const SLOT_FRICTION = 4;
+/** 幸運星釘被碰到的法向速度超過這個值就點亮（比「叮」的門檻低，輕輕擦過也算） */
+const STAR_HIT_MIN_SPEED = 20;
+
+/** 幸運星釘的位置：釘子陣裡其中三根，三根都點亮，這顆彈珠就變成彩虹彈珠 */
+export const STAR_PINS: readonly (readonly [number, number])[] = [
+  [110, 280],
+  [260, 280],
+  [185, 400],
+];
 
 export interface Pin {
   x: number;
   y: number;
+  /** 幸運星釘的編號（STAR_PINS 的索引）；普通釘子沒有 */
+  star?: number;
 }
 
 export interface SettledBall {
@@ -74,7 +87,12 @@ export interface SettledBall {
 export type NightMarketEvent =
   | { type: "pin"; x: number; y: number }
   | { type: "nudge"; x: number; y: number }
-  | { type: "slot"; slot: number; score: number; x: number; y: number };
+  /** 點亮一根幸運星釘 */
+  | { type: "star"; index: number; x: number; y: number }
+  /** 三根幸運星釘都亮了：現在這顆彈珠變成彩虹彈珠 */
+  | { type: "lucky"; x: number; y: number }
+  /** lucky：落格的是彩虹彈珠 */
+  | { type: "slot"; slot: number; score: number; x: number; y: number; lucky: boolean };
 
 export interface NightMarketTable {
   walls: Segment[];
@@ -89,6 +107,10 @@ export interface NightMarketTable {
   /** 靜止判定：上次明顯移動的位置，以及之後停留的秒數 */
   rest: { x: number; y: number; t: number };
   nudgeCount: number;
+  /** 幸運星釘亮了沒（跟 STAR_PINS 同順序）；整局累積，三根都亮就熄掉重來 */
+  starLit: boolean[];
+  /** 現在這顆彈珠是彩虹彈珠（落格後就變回普通的） */
+  lucky: boolean;
   ball: Ball | null;
 }
 
@@ -132,7 +154,12 @@ export function createTable(): NightMarketTable {
     const y = 240 + 40 * r;
     const count = r % 2 === 0 ? SLOT_COUNT : SLOT_COUNT - 1;
     const x0 = FIELD_LEFT + (r % 2 === 0 ? SLOT_W / 2 : SLOT_W);
-    for (let i = 0; i < count; i++) pins.push({ x: x0 + SLOT_W * i, y });
+    for (let i = 0; i < count; i++) {
+      const pin: Pin = { x: x0 + SLOT_W * i, y };
+      const star = STAR_PINS.findIndex(([sx, sy]) => sx === pin.x && sy === pin.y);
+      if (star >= 0) pin.star = star;
+      pins.push(pin);
+    }
   }
 
   // 單向門：從軌道內牆頂端連到弧線
@@ -153,6 +180,8 @@ export function createTable(): NightMarketTable {
     settled: [],
     rest: { x: 0, y: 0, t: 0 },
     nudgeCount: 0,
+    starLit: STAR_PINS.map(() => false),
+    lucky: false,
     ball: null,
   };
 }
@@ -272,6 +301,20 @@ function collideCircle(b: Ball, x: number, y: number, r: number, restitution: nu
   return -vn;
 }
 
+/** 點亮一根幸運星釘；三根都亮就讓現在的彈珠變成彩虹彈珠，星釘熄掉重來 */
+function lightStar(table: NightMarketTable, index: number, events: NightMarketEvent[]): void {
+  if (table.starLit[index] || table.lucky) return;
+  table.starLit[index] = true;
+  const [x, y] = STAR_PINS[index];
+  events.push({ type: "star", index, x, y });
+  if (table.starLit.every(Boolean)) {
+    table.starLit.fill(false);
+    table.lucky = true;
+    const b = table.ball;
+    events.push({ type: "lucky", x: b ? b.x : x, y: b ? b.y : y });
+  }
+}
+
 function substep(table: NightMarketTable, h: number, events: NightMarketEvent[]): void {
   const b = table.ball;
   if (!b) return;
@@ -295,9 +338,9 @@ function substep(table: NightMarketTable, h: number, events: NightMarketEvent[])
   }
 
   for (const p of table.pins) {
-    if (collideCircle(b, p.x, p.y, PIN_R, PIN_RESTITUTION) > PIN_HIT_MIN_SPEED) {
-      events.push({ type: "pin", x: p.x, y: p.y });
-    }
+    const hit = collideCircle(b, p.x, p.y, PIN_R, PIN_RESTITUTION);
+    if (hit > PIN_HIT_MIN_SPEED) events.push({ type: "pin", x: p.x, y: p.y });
+    if (p.star !== undefined && hit > STAR_HIT_MIN_SPEED) lightStar(table, p.star, events);
   }
   for (const s of table.settled) {
     collideCircle(b, s.x, s.y, BALL_R, SETTLED_RESTITUTION);
@@ -314,6 +357,8 @@ function substep(table: NightMarketTable, h: number, events: NightMarketEvent[])
   // 還在軌道裡（等發射、或力道不夠滑回來）不做靜止判定
   if (b.inLane) return;
 
+  if (b.y > SLOT_TOP_Y) b.vx *= Math.max(0, 1 - SLOT_FRICTION * h);
+
   const rest = table.rest;
   if (Math.hypot(b.x - rest.x, b.y - rest.y) > REST_DIST) {
     rest.x = b.x;
@@ -327,7 +372,9 @@ function substep(table: NightMarketTable, h: number, events: NightMarketEvent[])
     const slot = slotAt(b.x);
     table.settled.push({ x: b.x, y: b.y, slot });
     table.ball = null;
-    events.push({ type: "slot", slot, score: SLOT_SCORES[slot], x: b.x, y: b.y });
+    const lucky = table.lucky;
+    table.lucky = false;
+    events.push({ type: "slot", slot, score: SLOT_SCORES[slot], x: b.x, y: b.y, lucky });
   } else if (rest.t >= STUCK_SECONDS) {
     // 卡在釘子上、或格子滿了停在隔板上：輕推一下，左右輪流
     table.nudgeCount++;
