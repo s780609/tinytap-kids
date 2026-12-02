@@ -31,11 +31,11 @@ test("手機橫放：池塘在左邊而且夠高，草地在右邊", () => {
   }
 });
 
-test("各種螢幕：水桶、回收桶、餌盒、捲線輪、垃圾都在畫面裡，竿尖在池塘上", () => {
+test("各種螢幕：水桶、回收桶、餌盒、連續格子、捲線輪、垃圾都在畫面裡，竿尖在池塘上", () => {
   for (const [w, h] of [[320, 568], [360, 640], [390, 800], [412, 915], [768, 1024], [1180, 820], [760, 360], [568, 320], [932, 430]]) {
     const l = computeLayout(w, h);
     const name = `${w}×${h}`;
-    for (const p of [l.bucket, l.bin, l.bait]) assert.ok(inside(l, p, 24), `${name} ${JSON.stringify(p)}`);
+    for (const p of [l.bucket, l.bin, l.bait, l.streak]) assert.ok(inside(l, p, 24), `${name} ${JSON.stringify(p)}`);
     const r = l.reel.size / 2;
     assert.ok(l.reel.x - r >= 0 && l.reel.x + r <= w && l.reel.y - r >= 0 && l.reel.y + r + 30 <= h, `${name} 捲線輪`);
     for (let i = 0; i < JUNK_SLOTS; i++) assert.ok(inside(l, junkSlot(l, i), 20), `${name} 垃圾 ${i}`);
@@ -60,4 +60,12 @@ test("toPond：畫面上的點換成池塘座標，池塘外面是 null", () => 
   assert.ok(Math.abs(mid.x - 0.5) < 1e-9 && Math.abs(mid.y - 0.5) < 1e-9);
   assert.equal(toPond(l, 5, 300), null);
   assert.equal(toPond(l, 200, 780), null);
+});
+
+test("連續格子在草地上，不會蓋到池塘（點池塘丟竿不受影響）", () => {
+  for (const [w, h] of [[320, 568], [390, 800], [768, 1024], [760, 360], [568, 320], [932, 430]]) {
+    const l = computeLayout(w, h);
+    assert.equal(toPond(l, l.streak.x, l.streak.y - 14), null, `${w}×${h}`);
+    assert.ok(l.streak.x - 40 >= 0 && l.streak.x + 40 <= w, `${w}×${h} 左右`);
+  }
 });

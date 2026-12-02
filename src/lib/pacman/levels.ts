@@ -20,8 +20,8 @@ export interface DifficultyConfig {
 }
 
 export const DIFFICULTIES: Record<Difficulty, DifficultyConfig> = {
-  classic: { id: "classic", lives: 3, ghostSpeedMul: 1, frightMul: 1, minFrightSec: 0, extraLifeAt: [10000], itemMul: 1, bonusSec: 24 },
-  easy: { id: "easy", lives: 5, ghostSpeedMul: 0.8, frightMul: 1.5, minFrightSec: 3, extraLifeAt: [10000, 30000, 60000], itemMul: 1.4, bonusSec: 32 },
+  classic: { id: "classic", lives: 3, ghostSpeedMul: 1, frightMul: 1, minFrightSec: 0, extraLifeAt: [10000], itemMul: 1, bonusSec: 26 },
+  easy: { id: "easy", lives: 5, ghostSpeedMul: 0.8, frightMul: 1.5, minFrightSec: 3, extraLifeAt: [10000, 30000, 60000], itemMul: 1.4, bonusSec: 36 },
 };
 
 export type FruitKind = "cherry" | "strawberry" | "orange" | "apple" | "melon" | "rocket" | "bell" | "key";

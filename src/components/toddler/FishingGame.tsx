@@ -37,6 +37,7 @@ import {
   pondKinds,
   reelTo,
   releaseInto,
+  spawnLucky,
   stepPond,
   throwBack,
   type Phase,
@@ -45,6 +46,7 @@ import {
   type PondSim,
 } from "@/lib/fishing/pondSim";
 import { getScene, nextScene, pickScene, type SceneId } from "@/lib/fishing/scenes";
+import { nextStreak, pickLucky } from "@/lib/fishing/streak";
 import {
   bubbles,
   confetti,
@@ -66,6 +68,7 @@ import ChoicePanel, { type Choice } from "./fishing/ChoicePanel";
 import FishDexDialog from "./fishing/FishDexDialog";
 import JunkPile, { type JunkItem } from "./fishing/JunkPile";
 import Reel from "./fishing/Reel";
+import StreakMeter from "./fishing/StreakMeter";
 import TaskCard from "./fishing/TaskCard";
 import { drawScene, type PondView } from "./fishing/drawScene";
 import { dexStore, progressStore } from "./fishing/stores";
@@ -80,6 +83,10 @@ const POKE_RADIUS = 40;
 const NEXT_TASK_DELAY = 2600;
 /** 釣上來後沒選「收下 / 丟回去」，幾毫秒後自動收下 */
 const AUTO_KEEP_MS = 6000;
+
+/** 池塘正規化座標換成畫面上的點，直接放特效 */
+const pondX = (l: PondLayout, x: number) => l.pond.x + x * l.pond.w;
+const pondY = (l: PondLayout, y: number) => l.pond.y + y * l.pond.h;
 
 const vibrate = (pattern: number | number[]) => {
   if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate(pattern);
@@ -105,6 +112,8 @@ export default function FishingGame() {
   const [baitBounce, setBaitBounce] = useState(0);
   const [task, setTask] = useState<FishingTask | null>(null);
   const [taskBounce, setTaskBounce] = useState(0);
+  /** 連續釣到幾次（釣到垃圾從頭數） */
+  const [streak, setStreak] = useState(0);
   const [sceneId, setSceneId] = useState<SceneId>("day");
   /** 釣上來、等小朋友決定要不要留下的那隻 */
   const [choice, setChoice] = useState<Choice | null>(null);
@@ -137,6 +146,9 @@ export default function FishingGame() {
   const taskRef = useRef<FishingTask | null>(null);
   const junkPileRef = useRef<JunkItem[]>([]);
   const idRef = useRef(1);
+  const streakRef = useRef(0);
+  /** 用磁鐵餌時，垃圾在竿尖就湊滿連續獎勵，等落到草地宣布時再說 */
+  const pendingLuckyRef = useRef(0);
   const tapReelRef = useRef(settings.fishingTapReel);
 
   const showMessage = useCallback((text: string, ms = 1800, icon?: CatchKind) => {
@@ -249,10 +261,6 @@ export default function FishingGame() {
     }
   }, [newTask, updateTask]);
 
-  /** 池塘正規化座標換成畫面上的點，直接放特效 */
-  const pondX = (l: PondLayout, x: number) => l.pond.x + x * l.pond.w;
-  const pondY = (l: PondLayout, y: number) => l.pond.y + y * l.pond.h;
-
   // ---------- 釣到東西 ----------
   /**
    * 釣到東西：更新圖鑑和任務，挑一句最重要的話說。
@@ -260,11 +268,12 @@ export default function FishingGame() {
    * 回傳這一隻是不是破了體長紀錄。
    */
   const announceCatch = useCallback(
-    (type: CatchType, cm: number | undefined, l: PondLayout): boolean => {
+    (type: CatchType, cm: number | undefined, l: PondLayout, luckyStreak = 0): boolean => {
       const effects = viewRef.current.effects;
       let msg: string;
       let say: string;
       let isRecord = false;
+      let completed = false;
       if (type.isJunk) {
         msg = `撿到${type.label}！拖到回收桶 ♻️`;
         say = `撿到${type.label}`;
@@ -302,11 +311,30 @@ export default function FishingGame() {
           effects.push(...confetti(l.w, 70));
           audioManager.chime();
         }
+        completed = upd.justCompleted;
         if (upd.justCompleted) {
           msg = "圖鑑全部收集完成！你是釣魚高手 🏆";
           say += "圖鑑全部收集完成了！";
           effects.push(...confetti(l.w, 140));
           audioManager.playFile("/sounds/feedback/clap.mp3");
+        }
+      }
+
+      // 連續釣到的獎勵：一隻稀有朋友從池邊游進來，亮晶晶的
+      const sim = simRef.current;
+      if (luckyStreak > 0 && sim) {
+        const lucky = spawnLucky(sim, pickLucky(pondKinds(sim)));
+        const label = getCatchType(lucky.kind).label;
+        const lx = pondX(l, lucky.x);
+        const ly = pondY(l, lucky.y);
+        effects.push(...sparkles(lx, ly, 12), ...splash(lx, ly, 0.8), ...confetti(l.w, 40));
+        audioManager.chime();
+        if (!completed) {
+          msg =
+            lucky.kind === "treasure"
+              ? `連續釣到 ${luckyStreak} 次！池底多了一個寶箱 🌈`
+              : `連續釣到 ${luckyStreak} 次！${label}游進來了 🌈`;
+          say += `連續釣到${luckyStreak}次！`;
         }
       }
 
@@ -410,7 +438,13 @@ export default function FishingGame() {
         setPhase("landing");
         audioManager.ding();
       } else if (ev.type === "tip") {
+        // 連續釣到幾次（寶箱在這裡算一次，打開後裡面的東西不再算）
+        const st = nextStreak(streakRef.current, type.kind, envRef.current.bait);
+        streakRef.current = st.streak;
+        setStreak(st.streak);
+        const lucky = st.reward ? st.streak : 0;
         if (type.isJunk) {
+          pendingLuckyRef.current = lucky;
           // 垃圾直接飛到回收桶旁邊的草地
           const slot = junkSlot(l, junkPileRef.current.length);
           viewRef.current.flyX = slot.x;
@@ -418,13 +452,14 @@ export default function FishingGame() {
           keepCatch(sim);
         } else {
           // 魚掛在竿尖，讓小朋友選要收下還是丟回去
-          const isRecord = announceCatch(type, ev.swimmer.cm, l);
+          const isRecord = announceCatch(type, ev.swimmer.cm, l, lucky);
           setChoice({ kind: type.kind, cm: ev.swimmer.cm, isRecord });
         }
       } else if (ev.type === "kept") {
         if (type.isJunk) {
           updateJunkPile([...junkPileRef.current, { id: idRef.current++, kind: type.kind }]);
-          announceCatch(type, undefined, l);
+          announceCatch(type, undefined, l, pendingLuckyRef.current);
+          pendingLuckyRef.current = 0;
         } else {
           const fish: BucketFish = { id: idRef.current++, kind: type.kind, cm: ev.swimmer.cm };
           setBucket((prev) => [...prev, fish]);
@@ -793,6 +828,9 @@ export default function FishingGame() {
           >
             <BaitIcon id={progress.bait} size={44} />
           </button>
+
+          {/* 連續釣到的格子 */}
+          <StreakMeter streak={streak} x={layout.streak.x} y={layout.streak.y} hidden={sideHidden} />
 
           {/* 回收桶 */}
           <div

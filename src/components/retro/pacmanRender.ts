@@ -2,10 +2,10 @@
  * 小精靈純 canvas 繪圖（不含 React）。
  * u = 每格幾個裝置像素；模擬裡的座標是格子中心（整數），畫的時候 +0.5。
  */
-import { COLS, DX, DY, FRUIT_TILE, MAZE_ROWS, ROWS, charAt } from "@/lib/pacman/maze";
-import type { Dir } from "@/lib/pacman/maze";
-import type { FruitKind } from "@/lib/pacman/levels";
-import { DYING_FREEZE, DYING_TICKS, FLASH_TICKS, ghostPos, posOf } from "@/lib/pacman/sim";
+import { COLS, DX, DY, FRUIT_TILE, HOUSE_EXIT, MAGNET_RANGE_TILES, ROWS, charAt } from "./pacmanRenderConst";
+import type { Dir, Maze } from "@/lib/pacman/maze";
+import type { FruitKind, ItemKind } from "@/lib/pacman/levels";
+import { DYING_FREEZE, DYING_TICKS, FLASH_TICKS, ITEM_BLINK_TICKS, ghostPos, isFrozen, posOf } from "@/lib/pacman/sim";
 import type { GameState, Ghost, GhostId } from "@/lib/pacman/sim";
 
 type Ctx = CanvasRenderingContext2D;
