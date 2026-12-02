@@ -215,6 +215,9 @@ interface Run {
   clickIdx: number;
   /** state.notes 裡第一顆還需要畫的音符 */
   drawFrom: number;
+  /** 分數的千分位字串，分數變了才重算 */
+  scoreShown: number;
+  scoreText: string;
   songTime: number;
   paused: boolean;
   finished: boolean;
@@ -625,6 +628,8 @@ export default function RhythmGame() {
       toneIdx: 0,
       clickIdx: 0,
       drawFrom: 0,
+      scoreShown: 0,
+      scoreText: "0",
       songTime: -START_DELAY,
       paused: false,
       finished: false,
@@ -1086,7 +1091,11 @@ export default function RhythmGame() {
       for (let i = 0; i < level; i++) drawEmoji(ctx, "🔥", flameX + i * 22, 78, 17);
 
       // 分數：直向在右上角；並排時右上角是音符出現的地方，改放進度條下面
-      const score = run.state.score.toLocaleString();
+      if (run.scoreShown !== run.state.score) {
+        run.scoreShown = run.state.score;
+        run.scoreText = run.state.score.toLocaleString();
+      }
+      const score = run.scoreText;
       const scoreX = g.side ? g.hudRight : g.w - 14;
       const scoreY = g.side ? 80 : 30;
       ctx.textAlign = "right";

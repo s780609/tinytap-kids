@@ -97,7 +97,7 @@ export default function BabyGame() {
 
   /** 播一段錄音（走自己的匯流排）；還沒載好就交給共用的播放器 */
   const playClip = (path: string) => {
-    if (!busRef.current?.playSample(path, 1, { gain: 0.8 })) audioManager.playFile(path);
+    if (!busRef.current?.playSample(path, 1, { gain: 0.8, keep: true })) audioManager.playFile(path);
   };
 
   /** 小動物叫一聲：有錄音播錄音，沒有就用合成的叫聲 */

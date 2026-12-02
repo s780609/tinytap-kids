@@ -22,6 +22,8 @@ export interface PlayOptions {
   /** 最多響多久（秒），超過就收掉 */
   maxDur?: number;
   gain?: number;
+  /** 聲音太多時不要把這個收掉（歡呼、拍手這種比較長的錄音） */
+  keep?: boolean;
 }
 
 interface ActiveVoice {
@@ -29,6 +31,7 @@ interface ActiveVoice {
   end: number;
   master: GainNode;
   sources: AudioScheduledSourceNode[];
+  keep: boolean;
 }
 
 export class VoiceBus {
@@ -81,10 +84,10 @@ export class VoiceBus {
   }
 
   /** 登記一個新聲音；正在響的太多就把最早的收掉 */
-  private claim(ctx: AudioContext, dest: AudioNode, start: number, gain: number): ActiveVoice {
+  private claim(ctx: AudioContext, dest: AudioNode, start: number, gain: number, keep = false): ActiveVoice {
     const now = ctx.currentTime;
     this.voices = this.voices.filter((v) => v.end > now);
-    const sounding = this.voices.filter((v) => v.start <= now + 0.05);
+    const sounding = this.voices.filter((v) => v.start <= now + 0.05 && !v.keep);
     for (let i = 0; i <= sounding.length - this.maxVoices; i++) {
       this.fade(sounding[i], now, 0.04);
       this.voices.splice(this.voices.indexOf(sounding[i]), 1);
@@ -92,7 +95,7 @@ export class VoiceBus {
     const master = ctx.createGain();
     master.gain.value = gain;
     master.connect(dest);
-    const voice: ActiveVoice = { start, end: start, master, sources: [] };
+    const voice: ActiveVoice = { start, end: start, master, sources: [], keep };
     this.voices.push(voice);
     return voice;
   }
@@ -126,7 +129,7 @@ export class VoiceBus {
     const { ctx, dest } = node;
     const t0 = Math.max(opts.when ?? 0, ctx.currentTime);
     const freq = midiToFreq(midi) * Math.pow(2, recipe.octave);
-    const voice = this.claim(ctx, dest, t0, (opts.gain ?? 1) * (recipe.level ?? 1));
+    const voice = this.claim(ctx, dest, t0, (opts.gain ?? 1) * (recipe.level ?? 1), opts.keep);
 
     for (const s of recipe.syllables) {
       if (opts.maxDur !== undefined && s.at >= opts.maxDur) continue;
@@ -235,7 +238,7 @@ export class VoiceBus {
     if (!buffer || !node) return null;
     const { ctx, dest } = node;
     const t0 = Math.max(opts.when ?? 0, ctx.currentTime);
-    const voice = this.claim(ctx, dest, t0, opts.gain ?? 0.9);
+    const voice = this.claim(ctx, dest, t0, opts.gain ?? 0.9, opts.keep);
     const src = ctx.createBufferSource();
     src.buffer = buffer;
     src.playbackRate.value = rate;

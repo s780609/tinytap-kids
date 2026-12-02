@@ -105,7 +105,7 @@ const MAX_FINGERS = 5;
 const HISTORY_LIMITS = { maxEntries: 40, maxBytes: 48 * 1024 * 1024 };
 const FILL_TOLERANCE = 48;
 const SPRAY_INTERVAL_MS = 60;
-const RAINBOW_HUE_PER_PX = 1.1;
+const RAINBOW_HUE_PER_PX = 0.6;
 const RAINBOW_HUE_PER_FILL = 47;
 
 const eraserWidth = (size: number) => size * 1.8;
