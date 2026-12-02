@@ -16,9 +16,17 @@ export type EnemyKind =
   | "tank"
   | "turret"
   | "gunship"
+  | "diver"
+  | "bomber"
+  | "mine"
+  | "mid1"
+  | "mid2"
+  | "mid3"
   | "boss1"
   | "boss2"
-  | "boss3";
+  | "boss3"
+  | "boss4"
+  | "boss5";
 
 export const WEAPON_MAX = 8;
 export const MISSILE_MAX = 4;
@@ -31,6 +39,8 @@ export type Path =
   | { type: "hover"; x: number; y: number; stay: number; leave: -1 | 1 }
   | { type: "sine"; x: number; amp: number; freq: number; vy: number }
   | { type: "ground"; x: number; y: number; vx: number; vy: number }
+  /** 俯衝機：降到 (x, y) 瞄準 wait tick 後朝玩家當時的位置直衝（衝刺方向由 sim 決定） */
+  | { type: "dive"; x: number; y: number; wait: number }
   | { type: "boss" };
 
 /** 敵人的射擊方式；角度單位為弧度，π/2 = 正下方 */
@@ -38,7 +48,11 @@ export type Pattern =
   | { type: "aimed"; n: number; spread: number; speed: number }
   | { type: "ring"; n: number; speed: number }
   | { type: "spiral"; arms: number; step: number; speed: number }
-  | { type: "fan"; n: number; spread: number; speed: number; dir: number };
+  | { type: "fan"; n: number; spread: number; speed: number; dir: number }
+  /** 種子彈：先朝玩家附近散開、慢慢停下，wait tick 後重新瞄準玩家以 launch 的速度射出 */
+  | { type: "seeds"; n: number; spread: number; speed: number; wait: number; launch: number }
+  /** 彈幕牆：寬 width 的一排子彈直直往下，每次左右錯開半格 */
+  | { type: "curtain"; n: number; width: number; speed: number };
 
 export interface Gun {
   pattern: Pattern;
@@ -56,10 +70,16 @@ export interface Spawn {
   drop?: ItemKind;
 }
 
+/** 地圖配色：白天原色、黃昏、雪地、夜晚（見 looks.ts） */
+export type Look = "day" | "dusk" | "snow" | "night";
+
 export interface Stage {
   name: string;
-  /** 0 草原、1 海上、2 要塞 */
+  /** 0 草原、1 海上、2 要塞（地圖拼法） */
   terrain: 0 | 1 | 2;
+  /** 地圖配色與亂數種子（沒給就是白天、預設種子） */
+  look?: Look;
+  mapSeed?: number;
   scroll: number;
   bossAt: number;
   boss: EnemyKind;
@@ -77,6 +97,10 @@ export interface DifficultyConfig {
   levelLoss: number;
   keepMissile: boolean;
   extraLifeAt: number[];
+  /** 水雷被打爆會炸出一圈子彈、第二輪小飛機被打下會回擊一發 */
+  revenge: boolean;
+  /** 死掉時勳章連鎖保留（不歸零） */
+  keepChain: boolean;
 }
 
 export interface Rect {
