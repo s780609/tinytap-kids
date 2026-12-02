@@ -262,7 +262,7 @@ export default function WipeGame() {
 
   const animal = HIDERS[pic];
   const sc = WIPE_SCENES[scene];
-  const decoPos = ["top-[8%] left-[10%]", "bottom-[10%] left-[12%]", "bottom-[14%] right-[10%]"];
+  const decoPos = ["top-[5%] left-[5%]", "bottom-[10%] left-[12%]", "bottom-[14%] right-[10%]"];
 
   return (
     <div
@@ -307,7 +307,7 @@ export default function WipeGame() {
             </span>
           </span>
           {done && (
-            <span className="absolute top-[8%] px-5 py-1 rounded-full bg-white/90 text-3xl font-black text-[#FF7043] shadow animate-bounce-in pointer-events-none">
+            <span className="absolute top-[10%] px-5 py-1 rounded-full bg-white/90 text-3xl font-black text-[#FF7043] shadow animate-bounce-in pointer-events-none">
               {animal.label}！🎉
             </span>
           )}
