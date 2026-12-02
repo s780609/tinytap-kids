@@ -73,7 +73,8 @@ export function computeLayout(w: number, h: number): PondLayout {
       bait: { x: w - 46, y: top + 58 },
       reel: { x: x0 + side / 2, y: top + (h - top) / 2 - 16, size: reelSize },
       junk: { x: w - 130, y: h - 42 },
-      streak: { x: w - 46, y: top + 120 },
+      // 餌盒和回收桶中間
+      streak: { x: w - 48, y: Math.round((top + 90 + h - 108) / 2) },
       centerX: pond.x + pond.w / 2,
       choiceBottom: 20,
     };

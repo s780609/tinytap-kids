@@ -1,8 +1,11 @@
 /**
  * 復古雷電用的圖：Kenney「Pixel Shmup」素材（CC0，public/raiden/）。
  * ships.png：32×32、4 欄；tiles.png：16×16、12 欄。另外在載入後產生剪影（閃白、影子）與換色版本。
+ * 地圖也是同一套格子拼的，黃昏／雪地／夜晚是拼好後整張換色（見 lib/raiden/looks.ts），不另外用圖。
  */
-import { MAP_COLS, MAP_ROWS, TILE, buildTilemap } from "@/lib/raiden/tilemap";
+import type { Stage } from "@/lib/raiden/constants";
+import { recolorData } from "@/lib/raiden/looks";
+import { MAP_COLS, MAP_ROWS, T, TILE, buildTilemap } from "@/lib/raiden/tilemap";
 
 export interface Frame {
   img: CanvasImageSource;
@@ -15,8 +18,8 @@ export interface Frame {
 export interface Sprites {
   ships: HTMLImageElement;
   tiles: HTMLImageElement;
-  /** 每種地形預先拼好的整張地圖 */
-  maps: (HTMLCanvasElement | null)[];
+  /** 每種地形＋配色＋種子預先拼好的整張地圖 */
+  maps: Map<string, HTMLCanvasElement>;
   cache: Map<string, HTMLCanvasElement>;
 }
 
@@ -36,7 +39,7 @@ export function loadSprites(): Promise<Sprites> {
     pending = Promise.all([loadImage("/raiden/ships.png"), loadImage("/raiden/tiles.png")]).then(([ships, tiles]) => ({
       ships,
       tiles,
-      maps: [null, null, null],
+      maps: new Map(),
       cache: new Map(),
     }));
     pending.catch(() => {
@@ -120,22 +123,44 @@ function hslToRgb(h: number, s: number, l: number): [number, number, number] {
   return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
 }
 
-/** 整張地圖（240 × MAP_ROWS*16），第一次用到時才拼 */
-export function mapCanvas(sp: Sprites, terrain: 0 | 1 | 2): HTMLCanvasElement {
-  let c = sp.maps[terrain];
+const HOUSES = new Set<number>([...T.houseG, ...T.houseD]);
+
+/** 整張地圖（240 × MAP_ROWS*16），第一次用到時才拼（換色也只做這一次） */
+export function mapCanvas(sp: Sprites, stage: Stage): HTMLCanvasElement {
+  const look = stage.look ?? "day";
+  const key = `${stage.terrain}:${look}:${stage.mapSeed ?? ""}`;
+  let c = sp.maps.get(key);
   if (!c) {
-    const ids = buildTilemap(terrain);
+    const ids = stage.mapSeed === undefined ? buildTilemap(stage.terrain) : buildTilemap(stage.terrain, stage.mapSeed);
     c = document.createElement("canvas");
     c.width = MAP_COLS * TILE;
     c.height = MAP_ROWS * TILE;
-    const ctx = c.getContext("2d")!;
+    const ctx = c.getContext("2d", { willReadFrequently: look !== "day" })!;
     for (let r = 0; r < MAP_ROWS; r++) {
       for (let col = 0; col < MAP_COLS; col++) {
         const f = tile(sp, ids[r * MAP_COLS + col]);
         ctx.drawImage(f.img, f.sx, f.sy, f.sw, f.sh, col * TILE, r * TILE, TILE, TILE);
       }
     }
-    sp.maps[terrain] = c;
+    if (look !== "day") {
+      const data = ctx.getImageData(0, 0, c.width, c.height);
+      recolorData(look, data.data);
+      ctx.putImageData(data, 0, 0);
+    }
+    if (look === "night") {
+      // 夜裡房子的窗戶亮著燈
+      for (let i = 0; i < ids.length; i++) {
+        if (!HOUSES.has(ids[i])) continue;
+        const x = (i % MAP_COLS) * TILE;
+        const y = Math.floor(i / MAP_COLS) * TILE;
+        ctx.fillStyle = "rgba(255,213,79,0.25)";
+        ctx.fillRect(x + 4, y + 9, 8, 6);
+        ctx.fillStyle = "#FFD54F";
+        ctx.fillRect(x + 6, y + 11, 2, 2);
+        ctx.fillRect(x + 9, y + 11, 2, 2);
+      }
+    }
+    sp.maps.set(key, c);
   }
   return c;
 }

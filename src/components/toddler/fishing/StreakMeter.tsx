@@ -21,7 +21,7 @@ export default function StreakMeter({ streak, x, y, hidden }: StreakMeterProps) 
   return (
     <div
       aria-label={`連續釣到 ${streak} 次`}
-      className={`fixed z-20 pointer-events-none transition-opacity ${hidden ? "opacity-0" : ""}`}
+      className={`fixed z-20 w-max pointer-events-none transition-opacity ${hidden ? "opacity-0" : ""}`}
       style={{ left: x, top: y, transform: "translate(-50%, -50%)" }}
     >
       {/* 每多一次就重新彈一下 */}
