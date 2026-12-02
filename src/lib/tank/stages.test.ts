@@ -21,7 +21,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { T } from "./constants.ts";
 import { DIFFICULTIES } from "./difficulty.ts";
-import { STAGES, parseStageMap, parseEnemyQueue, tilePathExists } from "./stages.ts";
+import { STAGES, isBossStage, parseStageMap, parseEnemyQueue, tilePathExists } from "./stages.ts";
 import { applyBaseRing } from "./terrain.ts";
 
 const N = 26;
@@ -45,11 +45,12 @@ function makeMap(cells: [number, number, string][] = []): string[] {
   return rows.map((r) => r.join(""));
 }
 
-const LEGAL = new Set(".#^v<>@~%-E".split(""));
+const LEGAL = new Set(".#^v<>@~%-:oE".split(""));
 const SPAWN_COLS = [0, 6, 12];
 
-test("十關地圖都是 13×13 且只用合法字元", () => {
-  assert.equal(STAGES.length, 10);
+test("二十關地圖都是 13×13 且只用合法字元，名稱不重複", () => {
+  assert.equal(STAGES.length, 20);
+  assert.equal(new Set(STAGES.map((st) => st.name)).size, STAGES.length);
   STAGES.forEach((st, i) => {
     assert.ok(typeof st.name === "string" && st.name.length > 0, `第 ${i + 1} 關沒有名稱`);
     assert.equal(st.map.length, 13, `第 ${i + 1} 關列數`);
@@ -82,7 +83,7 @@ test("三個敵方出生點是空地，正下方不是鋼或水", () => {
     assert.equal(st.map[0], ".............", `第 ${i + 1} 關第 0 列應全空`);
     for (const c of SPAWN_COLS) {
       assert.equal(st.map[0][c], ".", `第 ${i + 1} 關出生點 (${c},0)`);
-      assert.ok(st.map[1][c] !== "@" && st.map[1][c] !== "~", `第 ${i + 1} 關出生點 (${c},0) 下方是鋼或水`);
+      assert.ok(!"@~o".includes(st.map[1][c]), `第 ${i + 1} 關出生點 (${c},0) 下方是鋼、水或炸藥桶`);
     }
   });
 });
@@ -186,12 +187,12 @@ test("每關玩家出生點都能走到三個敵方出生點", () => {
   });
 });
 
-test("敵人編成：經典每關 20、輕鬆每關 10，只用 b/f/p/a", () => {
+test("敵人編成：經典每關 20、輕鬆每關 10，只用 b/f/p/a/w，大魔王 B 只會排在最後一台", () => {
   STAGES.forEach((st, i) => {
     assert.equal(st.enemies.classic.length, 20, `第 ${i + 1} 關經典`);
     assert.equal(st.enemies.easy.length, 10, `第 ${i + 1} 關輕鬆`);
-    assert.match(st.enemies.classic, /^[bfpa]+$/);
-    assert.match(st.enemies.easy, /^[bfpa]+$/);
+    assert.match(st.enemies.classic, /^[bfpaw]+B?$/);
+    assert.match(st.enemies.easy, /^[bfpaw]+B?$/);
   });
   const q = parseEnemyQueue("bfpa", []);
   assert.deepEqual(
@@ -210,4 +211,88 @@ test("輕鬆前五關沒有裝甲車；經典後期 fast+power+armor 總數不�
   const early = STAGES.slice(0, 5).reduce((sum, st) => sum + strong(st.enemies.classic), 0);
   const late = STAGES.slice(5).reduce((sum, st) => sum + strong(st.enemies.classic), 0);
   assert.ok(late >= early, `後期 ${late} 應不少於前期 ${early}`);
+});
+
+test("新地形與新敵車的代碼：: 泥地、o 炸藥桶、w 兩棲車、B 大魔王（不當獎勵車）", () => {
+  const g = parseStageMap(makeMap([[0, 2, ":"], [2, 2, "o"]]));
+  for (let dr = 0; dr < 2; dr++) {
+    for (let dc = 0; dc < 2; dc++) {
+      assert.equal(cell(g, 0 + dc, 4 + dr), T.MUD);
+      assert.equal(cell(g, 4 + dc, 4 + dr), T.BARREL);
+    }
+  }
+  const q = parseEnemyQueue("wB", [1, 2]);
+  assert.deepEqual(q, [
+    { kind: "amphi", bonus: true },
+    { kind: "boss", bonus: false },
+  ]);
+});
+
+test("每 5 關是大魔王關：有血量設定、兩種難度最後一台都是 B；其他關沒有 B", () => {
+  STAGES.forEach((st, i) => {
+    const bossStage = (i + 1) % 5 === 0;
+    assert.equal(isBossStage(i), bossStage, `第 ${i + 1} 關`);
+    assert.equal(st.enemies.classic.endsWith("B"), bossStage, `第 ${i + 1} 關經典`);
+    assert.equal(st.enemies.easy.endsWith("B"), bossStage, `第 ${i + 1} 關輕鬆`);
+    if (st.boss) {
+      assert.ok(st.boss.easy >= 3 && st.boss.easy < st.boss.classic, `第 ${i + 1} 關輕鬆的大魔王血比較少`);
+    }
+  });
+  assert.equal(isBossStage(99), false);
+  // 越後面的大魔王越硬
+  const hp = STAGES.filter((st) => st.boss).map((st) => st.boss!.classic);
+  assert.deepEqual(hp, [...hp].sort((a, b) => a - b));
+});
+
+test("炸藥桶不會放在基地和玩家出生點旁邊（爆炸範圍 3×3 格碰不到基地外圈）", () => {
+  let total = 0;
+  STAGES.forEach((st, i) => {
+    st.map.forEach((row, r) => {
+      row.split("").forEach((ch, c) => {
+        if (ch !== "o") return;
+        total++;
+        assert.ok(!(r >= 10 && c >= 3 && c <= 9), `第 ${i + 1} 關炸藥桶 (${c},${r}) 太靠近基地`);
+      });
+    });
+  });
+  assert.ok(total >= 10, "至少有幾關真的用到炸藥桶");
+});
+
+/** 大魔王（32×32）能站的位置：不碰鋼、水、基地、邊界；磚會被碾碎、炸藥桶可以打掉，所以都算能過 */
+function bossCanStand(map: readonly string[], x: number, y: number): boolean {
+  if (x < 0 || y < 0 || x + 32 > 208 || y + 32 > 208) return false;
+  if (x < 112 && x + 32 > 96 && y + 32 > 192) return false;
+  for (let r = Math.floor(y / 16); r <= Math.ceil((y + 32) / 16) - 1; r++) {
+    for (let c = Math.floor(x / 16); c <= Math.ceil((x + 32) / 16) - 1; c++) {
+      if (map[r][c] === "@" || map[r][c] === "~") return false;
+    }
+  }
+  return true;
+}
+
+test("大魔王關：出生位置沒有鋼、水、炸藥桶，而且走得到基地正上方", () => {
+  STAGES.forEach((st, i) => {
+    if (!st.boss) return;
+    for (const r of [0, 1]) for (const c of [5, 6, 7]) assert.ok(!"@~o".includes(st.map[r][c]), `第 ${i + 1} 關 (${c},${r})`);
+    // 以 8px 為單位的 BFS，從 (88,0) 出發
+    const key = (x: number, y: number) => `${x},${y}`;
+    const seen = new Set<string>([key(88, 0)]);
+    const queue: [number, number][] = [[88, 0]];
+    let reached = false;
+    while (queue.length > 0) {
+      const [x, y] = queue.shift()!;
+      if (y === 160 && x >= 72 && x <= 104) {
+        reached = true;
+        break;
+      }
+      for (const [dx, dy] of [[0, -8], [8, 0], [0, 8], [-8, 0]]) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (seen.has(key(nx, ny)) || !bossCanStand(st.map, nx, ny)) continue;
+        seen.add(key(nx, ny));
+        queue.push([nx, ny]);
+      }
+    }
+    assert.ok(reached, `第 ${i + 1} 關的大魔王被鋼或水擋住，走不到基地`);
+  });
 });

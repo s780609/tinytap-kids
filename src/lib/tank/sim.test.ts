@@ -292,7 +292,7 @@ test("裝甲車要打 4 下（輕鬆 3 下），最後一下才得 400 分並計
 });
 
 test("各型得分 100/200/300/400，tally 數量與小計正確", () => {
-  assert.deepEqual({ ...POINTS }, { basic: 100, fast: 200, power: 300, armor: 400 });
+  assert.deepEqual({ ...POINTS }, { basic: 100, fast: 200, power: 300, armor: 400, amphi: 300, boss: 2000 });
   const s = setup();
   s.freeze = 1e6;
   const kinds: EnemyKind[] = ["basic", "basic", "fast", "power", "armor"];
@@ -301,7 +301,7 @@ test("各型得分 100/200/300/400，tally 數量與小計正確", () => {
   for (const e of [...s.enemies]) hitFromBelow(s, e);
   assert.equal(s.enemies.length, 0);
   assert.equal(s.score, 1100);
-  assert.deepEqual({ ...s.kills }, { basic: 2, fast: 1, power: 1, armor: 1 });
+  assert.deepEqual({ ...s.kills }, { basic: 2, fast: 1, power: 1, armor: 1, amphi: 0, boss: 0 });
   assert.equal(s.destroyed, 5);
 
   const t = tally(s);
@@ -430,7 +430,7 @@ test("第 4/11/18 台是獎勵車，打中第一下掉道具；新獎勵車出�
   assert.ok(u.powerUp !== null);
 });
 
-test("全部擊破後 180 tick 進 cleared；carryOver 保留分數、命、星", () => {
+test("全部擊破後 180 tick 進 cleared（獎勵分這時才加）；carryOver 保留分數、命、星、連續無傷", () => {
   const cfg = DIFFICULTIES.classic;
   const s = setup(cfg);
   s.freeze = 1e6;
@@ -445,14 +445,21 @@ test("全部擊破後 180 tick 進 cleared；carryOver 保留分數、命、星"
   assert.equal(s.bullets.filter((b) => b.side === "enemy").length, 0, "清掉敵方子彈");
   run(s, 170);
   assert.equal(s.phase, "clearing");
+  assert.equal(s.score, 100, "獎勵分還沒加");
+  assert.equal(s.result === null, true);
   run(s, 15);
   assert.equal(s.phase, "cleared");
+  assert.ok(s.result !== null);
+  const total = 100 + s.result.bonusTotal;
+  assert.ok(s.result.bonusTotal > 0, "無傷＋基地完好至少有獎勵分");
+  assert.equal(s.score, total);
 
   const carry = carryOver(s);
-  assert.deepEqual({ ...carry }, { score: 100, lives: 2, stars: 2, nextLifeIdx: 0 });
+  assert.deepEqual({ ...carry }, { score: total, lives: 2, stars: 2, nextLifeIdx: 0, streak: 1 });
   const next = createStage(cfg, 1, carry, 7);
   assert.equal(next.stage, 2);
-  assert.equal(next.score, 100);
+  assert.equal(next.score, total);
+  assert.equal(next.streak, 1);
   assert.equal(next.lives, 2);
   assert.equal(next.stars, 2);
   assert.equal(next.nextLifeIdx, 0);

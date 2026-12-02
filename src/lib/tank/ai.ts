@@ -1,6 +1,6 @@
 import { BASE_RECT, DX, DY } from "./constants.ts";
 import type { Dir, GameState, Tank } from "./constants.ts";
-import { canOccupy, snapForTurn } from "./movement.ts";
+import { canOccupy, canSwim, snapForTurn, tankSize } from "./movement.ts";
 import { rand, randInt } from "./rng.ts";
 
 /** 加權隨機方向：上 1、下 2、左 1.5、右 1.5 */
@@ -35,7 +35,8 @@ export function chooseEnemyDir(s: GameState, t: Tank, others: readonly Tank[]): 
   const r = rand(s);
   const cfg = s.cfg;
   // 往基地衝的傾向隨關卡變強：第 1 關只有設定值的 30%，第 10 關才是 100%
-  const baseBias = cfg.aiBaseBias * (0.3 + 0.7 * Math.min(1, (s.stage - 1) / 9));
+  // 大魔王不管第幾關都一路往基地壓過來
+  const baseBias = t.kind === "boss" ? cfg.bossBaseBias : cfg.aiBaseBias * (0.3 + 0.7 * Math.min(1, (s.stage - 1) / 9));
   if (r < baseBias) {
     const d = towards(s, t, BASE_RECT.x, BASE_RECT.y);
     if (d !== null) return d;
@@ -43,7 +44,9 @@ export function chooseEnemyDir(s: GameState, t: Tank, others: readonly Tank[]): 
     const d = towards(s, t, s.player.x, s.player.y);
     if (d !== null) return d;
   }
-  const free = (d: Dir) => canOccupy(s.grid, t.x + DX[d], t.y + DY[d], t.x, t.y, others);
+  const size = tankSize(t);
+  const swim = canSwim(t);
+  const free = (d: Dir) => canOccupy(s.grid, t.x + DX[d], t.y + DY[d], t.x, t.y, others, size, swim);
   const d = weightedDir(s);
   if (free(d)) return d;
   return weightedDir(s);

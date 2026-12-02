@@ -2,22 +2,26 @@
  * 坦克大戰純 canvas 繪圖（不含 React）。
  * 所有座標都是地圖 px（208×208），透過 R() 換成整數裝置像素，避免縫隙與模糊。
  */
-import { T, GRID_N, SUB, MAP_PX, TANK_SIZE, BASE_RECT } from "@/lib/tank/constants";
+import { T, GRID_N, SUB, TILE, MAP_PX, TANK_SIZE, BASE_RECT } from "@/lib/tank/constants";
 import type { Dir, EnemyKind, GameState, PowerKind, Tank } from "@/lib/tank/constants";
 import { BASE_RING } from "@/lib/tank/terrain";
 
 type Ctx = CanvasRenderingContext2D;
 
 export interface RenderCache {
+  /** 不會動的地形＋基地，地形有變才重畫 */
   terrain: HTMLCanvasElement | null;
   trees: HTMLCanvasElement | null;
+  /** 水的子格索引（水有動畫，每格都要重畫，先記下來就不用每格掃整張地圖） */
+  water: number[];
   version: number;
   grid: Uint8Array | null;
+  baseAlive: boolean;
   width: number;
 }
 
 export function createRenderCache(): RenderCache {
-  return { terrain: null, trees: null, version: -1, grid: null, width: 0 };
+  return { terrain: null, trees: null, water: [], version: -1, grid: null, baseAlive: true, width: 0 };
 }
 
 /** 依 unit 畫一個地圖 px 矩形：左右邊緣各自四捨五入成整數裝置像素 */
@@ -46,6 +50,13 @@ const C = {
   treeLight: "#7CCB5B",
   ice: "#C3D2E2",
   iceLight: "#EAF1F8",
+  mud: "#6B4A2B",
+  mudDark: "#4A321C",
+  mudLight: "#8C663C",
+  barrel: "#C62828",
+  barrelDark: "#7A1414",
+  barrelLight: "#FF7961",
+  barrelBand: "#FFD54F",
 };
 
 function drawBrickCell(ctx: Ctx, u: number, x: number, y: number): void {
@@ -99,6 +110,41 @@ function drawIceCell(ctx: Ctx, u: number, x: number, y: number): void {
   }
 }
 
+function drawMudCell(ctx: Ctx, u: number, x: number, y: number): void {
+  ctx.fillStyle = C.mud;
+  R(ctx, u, x, y, 8, 8);
+  ctx.fillStyle = C.mudDark;
+  R(ctx, u, x + 1, y + 1, 3, 1);
+  R(ctx, u, x + 5, y + 4, 2, 1);
+  R(ctx, u, x + 2, y + 6, 3, 1);
+  ctx.fillStyle = C.mudLight;
+  R(ctx, u, x + 5, y + 1, 2, 1);
+  R(ctx, u, x, y + 4, 2, 1);
+  R(ctx, u, x + 6, y + 7, 2, 1);
+}
+
+/** 炸藥桶佔一整格（16×16）；lit = 快要爆了，整桶閃白 */
+function drawBarrel(ctx: Ctx, u: number, x: number, y: number, lit: boolean): void {
+  ctx.fillStyle = lit ? "#FFFFFF" : C.barrelDark;
+  R(ctx, u, x + 3, y + 1, 10, 14);
+  R(ctx, u, x + 2, y + 2, 12, 12);
+  if (lit) return;
+  ctx.fillStyle = C.barrel;
+  R(ctx, u, x + 3, y + 2, 10, 12);
+  ctx.fillStyle = C.barrelLight;
+  R(ctx, u, x + 4, y + 2, 2, 12);
+  ctx.fillStyle = C.barrelDark;
+  R(ctx, u, x + 2, y + 4, 12, 1);
+  R(ctx, u, x + 2, y + 11, 12, 1);
+  // 黃色警告菱形
+  ctx.fillStyle = C.barrelBand;
+  R(ctx, u, x + 7, y + 5, 2, 6);
+  R(ctx, u, x + 6, y + 6, 4, 4);
+  R(ctx, u, x + 5, y + 7, 6, 2);
+  ctx.fillStyle = C.barrelDark;
+  R(ctx, u, x + 7, y + 7, 2, 2);
+}
+
 function drawWaterCell(ctx: Ctx, u: number, x: number, y: number, phase: number): void {
   ctx.fillStyle = C.water;
   R(ctx, u, x, y, 8, 8);
@@ -124,6 +170,7 @@ function rebuildCache(cache: RenderCache, s: GameState, width: number): void {
   if (!tc || !rc) return;
   tc.clearRect(0, 0, width, width);
   rc.clearRect(0, 0, width, width);
+  cache.water.length = 0;
   for (let r = 0; r < GRID_N; r++) {
     for (let c = 0; c < GRID_N; c++) {
       const v = s.grid[r * GRID_N + c];
@@ -132,13 +179,18 @@ function rebuildCache(cache: RenderCache, s: GameState, width: number): void {
       if (v === T.BRICK) drawBrickCell(tc, u, x, y);
       else if (v === T.STEEL) drawSteelCell(tc, u, x, y);
       else if (v === T.ICE) drawIceCell(tc, u, x, y);
+      else if (v === T.MUD) drawMudCell(tc, u, x, y);
       else if (v === T.TREES) drawTreeCell(rc, u, x, y);
+      else if (v === T.WATER) cache.water.push(r * GRID_N + c);
+      else if (v === T.BARREL && r % 2 === 0 && c % 2 === 0) drawBarrel(tc, u, x, y, false);
     }
   }
+  drawBitmap(tc, u, BASE_RECT.x, BASE_RECT.y, s.baseAlive ? EAGLE : RUBBLE);
   cache.terrain = terrain;
   cache.trees = trees;
   cache.version = s.terrainVersion;
   cache.grid = s.grid;
+  cache.baseAlive = s.baseAlive;
   cache.width = width;
 }
 
@@ -206,6 +258,11 @@ function drawBitmap(ctx: Ctx, u: number, x: number, y: number, rows: readonly st
 
 type Palette = { body: string; dark: string; light: string };
 const PAL = {
+  white: { body: "#FFFFFF", dark: "#C9CED3", light: "#FFFFFF" },
+  teal: { body: "#2FA8A0", dark: "#0F5257", light: "#B4F2E6" },
+  purple: { body: "#8E4BD0", dark: "#3A1869", light: "#DCC0FF" },
+  magenta: { body: "#C2409A", dark: "#5E1247", light: "#FFB7E4" },
+  crimson: { body: "#D8433A", dark: "#6A0F0C", light: "#FFB3A8" },
   player: { body: "#E7B53C", dark: "#8A5A00", light: "#FFE79A" },
   enemy: { body: "#B9C1C9", dark: "#56606B", light: "#F2F5F7" },
   red: { body: "#D8433A", dark: "#7A1410", light: "#FFAAA0" },
@@ -233,9 +290,19 @@ function rotRect(
   else R(ctx, u, ox + ly, oy + S - lx - lw, lh, lw);
 }
 
-export function tankPalette(t: Pick<Tank, "side" | "kind" | "hp" | "bonus">, tick: number): Palette {
+export function tankPalette(
+  t: Pick<Tank, "side" | "kind" | "hp" | "bonus" | "maxHp" | "flash">,
+  tick: number
+): Palette {
   if (t.side === "player") return PAL.player;
+  if (t.flash) return PAL.white;
   if (t.bonus && Math.floor(tick / 8) % 2 === 1) return PAL.red;
+  if (t.kind === "boss") {
+    // 血越少顏色越紅
+    const ratio = t.hp / (t.maxHp ?? t.hp);
+    return ratio > 2 / 3 ? PAL.purple : ratio > 1 / 3 ? PAL.magenta : PAL.crimson;
+  }
+  if (t.kind === "amphi") return PAL.teal;
   if (t.kind === "armor") {
     if (t.hp >= 4) return PAL.green;
     if (t.hp === 3) return PAL.gold;
@@ -260,7 +327,8 @@ export function drawTankSprite(
     ctx.fillStyle = color;
     rotRect(ctx, u, x, y, dir, lx, ly, lw, lh);
   };
-  const wide = kind === "armor";
+  const boss = kind === "boss";
+  const wide = kind === "armor" || boss;
   const narrow = kind === "fast";
   const tx0 = wide ? 0 : 1; // 履帶左邊
   const tw = wide ? 4 : 3;
@@ -287,6 +355,24 @@ export function drawTankSprite(
     box(bodyX, top + 2, 1, bottom - top - 4, pal.light);
     box(bodyX + bodyW - 1, top + 2, 1, bottom - top - 4, pal.dark);
   }
+  if (kind === "amphi") {
+    // 兩棲車：履帶外側的浮筒與尖尖的船頭
+    box(tx0, 2, 1, 12, pal.light);
+    box(16 - tx0 - 1, 2, 1, 12, pal.light);
+    box(bodyX + 1, top - 1, bodyW - 2, 1, pal.light);
+  }
+  if (boss) {
+    // 大魔王：以 2 倍大小畫（呼叫端把 u 乘 2），大砲塔＋雙管砲
+    box(4, 5, 8, 8, pal.dark);
+    box(5, 6, 6, 6, pal.light);
+    box(6, 7, 4, 4, pal.body);
+    box(7, 8, 2, 2, pal.dark);
+    for (const lx of [3, 11]) {
+      box(lx, 0, 2, 7, pal.dark);
+      box(lx, 0, 1, 7, pal.light);
+    }
+    return;
+  }
   // 砲塔
   box(5, 6, 6, 6, pal.dark);
   box(6, 7, 4, 4, pal.light);
@@ -301,7 +387,12 @@ export function drawTankSprite(
 
 // ───────── 其他物件 ─────────
 
-function drawSparkle(ctx: Ctx, u: number, x: number, y: number, ticks: number): void {
+/** size = 出生的坦克邊長；大魔王用 2 倍大小畫 */
+function drawSparkle(ctx: Ctx, u0: number, x0: number, y0: number, ticks: number, size: number = TANK_SIZE): void {
+  const k = size / TANK_SIZE;
+  const u = u0 * k;
+  const x = x0 / k;
+  const y = y0 / k;
   const frame = Math.floor(ticks / 4) % 4;
   const r = [2, 4, 6, 4][frame];
   const cx = x + 8;
@@ -378,6 +469,32 @@ function drawPowerUp(ctx: Ctx, u: number, kind: PowerKind, x: number, y: number)
   }
 }
 
+/** 大魔王頭上的血條 */
+function drawHpBar(ctx: Ctx, u: number, t: Tank, size: number): void {
+  const max = t.maxHp ?? t.hp;
+  if (max <= 0) return;
+  const w = size - 4;
+  const x = t.x + 2;
+  const y = t.y >= 6 ? t.y - 5 : t.y + size + 2;
+  const ratio = Math.max(0, Math.min(1, t.hp / max));
+  ctx.fillStyle = "#000000";
+  R(ctx, u, x - 1, y - 1, w + 2, 5);
+  ctx.fillStyle = "#4A4A4A";
+  R(ctx, u, x, y, w, 3);
+  ctx.fillStyle = ratio > 2 / 3 ? "#66DD55" : ratio > 1 / 3 ? "#FFD54F" : "#FF5A4F";
+  R(ctx, u, x, y, Math.max(1, Math.round(w * ratio)), 3);
+}
+
+/** 兩棲車在水上：車尾兩道白色水花 */
+function drawWake(ctx: Ctx, u: number, t: Tank, tick: number): void {
+  const o = Math.floor(tick / 6) % 2;
+  ctx.fillStyle = "#DCEBFF";
+  const back = ((t.dir + 2) % 4) as Dir;
+  rotRect(ctx, u, t.x, t.y, back, 2 + o, -2, 3, 1);
+  rotRect(ctx, u, t.x, t.y, back, 11 - o, -2, 3, 1);
+  rotRect(ctx, u, t.x, t.y, back, 6, -3 - o, 4, 1);
+}
+
 /** 3×5 像素數字 */
 const DIGITS: Record<string, string> = {
   "0": "111101101101111",
@@ -426,11 +543,36 @@ function drawBoom(ctx: Ctx, u: number, cx: number, cy: number, big: boolean, tic
   }
 }
 
+function drawOneTank(ctx: Ctx, u: number, s: GameState, t: Tank, tick: number): void {
+  const moving = t.side === "enemy" ? s.freeze <= 0 : t.moving || t.slide > 0;
+  const pal = tankPalette(t, tick);
+  if (t.kind === "boss") {
+    const size = t.size ?? 32;
+    const k = size / TANK_SIZE;
+    const tread = moving ? ((t.dir === 0 || t.dir === 2 ? t.y : t.x) >> 1) & 1 : 0;
+    drawTankSprite(ctx, u * k, t.x / k, t.y / k, t.dir, "boss", pal, tread);
+    return;
+  }
+  const tread = moving ? (t.dir === 0 || t.dir === 2 ? t.y : t.x) & 1 : 0;
+  if (t.kind === "amphi") {
+    const c = Math.floor((t.x + 8) / SUB);
+    const r = Math.floor((t.y + 8) / SUB);
+    if (s.grid[r * GRID_N + c] === T.WATER) drawWake(ctx, u, t, tick);
+  }
+  drawTankSprite(ctx, u, t.x, t.y, t.dir, t.kind, pal, tread);
+  if (t.side === "player" && t.shield > 0) drawShield(ctx, u, t.x, t.y, tick);
+}
+
 /** 主繪圖：width = canvas 裝置像素寬（正方形） */
 export function drawGame(ctx: Ctx, width: number, s: GameState, cache: RenderCache): void {
   const u = width / MAP_PX;
   const tick = s.tick;
-  if (cache.version !== s.terrainVersion || cache.grid !== s.grid || cache.width !== width) {
+  if (
+    cache.version !== s.terrainVersion ||
+    cache.grid !== s.grid ||
+    cache.width !== width ||
+    cache.baseAlive !== s.baseAlive
+  ) {
     rebuildCache(cache, s, width);
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -438,8 +580,10 @@ export function drawGame(ctx: Ctx, width: number, s: GameState, cache: RenderCac
   ctx.fillStyle = C.ground;
   ctx.fillRect(0, 0, width, width);
 
-  // 地形（含冰）
+  // 地形（含冰、泥地、炸藥桶、基地）
   if (cache.terrain) ctx.drawImage(cache.terrain, 0, 0);
+  // 被連鎖引爆、馬上要爆的炸藥桶：閃白
+  for (const b of s.blasts) drawBarrel(ctx, u, b.col * TILE, b.row * TILE, Math.floor(tick / 2) % 2 === 0);
   // 鏟子最後 3 秒：外圈磚/鋼交替閃爍
   if (s.shovel > 0 && s.shovel <= 180 && Math.floor(s.shovel / 16) % 2 === 0) {
     for (const [c, r] of BASE_RING) {
@@ -452,26 +596,17 @@ export function drawGame(ctx: Ctx, width: number, s: GameState, cache: RenderCac
   }
   // 水（動畫）
   const phase = Math.floor(tick / 30) % 2;
-  for (let r = 0; r < GRID_N; r++) {
-    for (let c = 0; c < GRID_N; c++) {
-      if (s.grid[r * GRID_N + c] === T.WATER) drawWaterCell(ctx, u, c * SUB, r * SUB, phase);
-    }
+  for (const idx of cache.water) {
+    drawWaterCell(ctx, u, (idx % GRID_N) * SUB, Math.floor(idx / GRID_N) * SUB, phase);
   }
-  // 基地
-  drawBitmap(ctx, u, BASE_RECT.x, BASE_RECT.y, s.baseAlive ? EAGLE : RUBBLE);
 
   // 出生閃光
-  for (const sp of s.sparkles) drawSparkle(ctx, u, sp.x, sp.y, sp.ticks);
+  for (const sp of s.sparkles) drawSparkle(ctx, u, sp.x, sp.y, sp.ticks, sp.enemy?.kind === "boss" ? 32 : TANK_SIZE);
   if (s.playerSparkle) drawSparkle(ctx, u, s.playerSparkle.x, s.playerSparkle.y, s.playerSparkle.ticks);
 
   // 坦克
-  const tanks = s.player ? [...s.enemies, s.player] : s.enemies;
-  for (const t of tanks) {
-    const moving = t.side === "enemy" ? s.freeze <= 0 : t.moving || t.slide > 0;
-    const tread = moving ? (t.dir === 0 || t.dir === 2 ? t.y : t.x) & 1 : 0;
-    drawTankSprite(ctx, u, t.x, t.y, t.dir, t.kind, tankPalette(t, tick), tread);
-    if (t.side === "player" && t.shield > 0) drawShield(ctx, u, t.x, t.y, tick);
-  }
+  for (const t of s.enemies) drawOneTank(ctx, u, s, t, tick);
+  if (s.player) drawOneTank(ctx, u, s, s.player, tick);
 
   // 子彈
   ctx.fillStyle = "#FFFFFF";
@@ -491,6 +626,9 @@ export function drawGame(ctx: Ctx, width: number, s: GameState, cache: RenderCac
     if (Math.floor(pu.ticks / rate) % 2 === 0) drawPowerUp(ctx, u, pu.kind, pu.x, pu.y);
   }
 
+  // 大魔王的血條（畫在樹林上面才看得到）
+  for (const t of s.enemies) if (t.kind === "boss") drawHpBar(ctx, u, t, t.size ?? 32);
+
   // 特效
   for (const f of s.fx) {
     if (f.kind === "score") drawNumber(ctx, u, f.x, f.y, f.value);
@@ -502,6 +640,15 @@ export function drawGame(ctx: Ctx, width: number, s: GameState, cache: RenderCac
 export function drawTankIcon(ctx: Ctx, size: number, kind: "player" | EnemyKind): void {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, size, size);
-  const pal = kind === "player" ? PAL.player : kind === "armor" ? PAL.green : PAL.enemy;
+  const pal =
+    kind === "player"
+      ? PAL.player
+      : kind === "armor"
+        ? PAL.green
+        : kind === "amphi"
+          ? PAL.teal
+          : kind === "boss"
+            ? PAL.purple
+            : PAL.enemy;
   drawTankSprite(ctx, size / 16, 0, 0, 0, kind, pal, 0);
 }
