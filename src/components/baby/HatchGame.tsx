@@ -495,7 +495,7 @@ export default function HatchGame() {
               }}
               className="absolute left-0 w-0 h-0"
               style={{
-                bottom: `${8 + (1 - v.lane) * 36}%`,
+                bottom: `${6 + (1 - v.lane) * 50}%`,
                 zIndex: Math.round(v.lane * 10),
               }}
             >

@@ -538,3 +538,11 @@ test("彩虹彈珠還在跑的時候，碰到星釘不會先幫下一輪點燈",
   assert.ok(!events.some((e) => e.type === "star"));
   assert.deepEqual(table.starLit, [false, false, false]);
 });
+
+test("掉進格子時還帶著橫向速度，也會很快停好結算（不會在格子裡滾好幾秒）", () => {
+  const table = createTable();
+  drop(table, slotCenter(6), SLOT_TOP_Y + 10, 60, 0);
+  const { slot } = runUntilSlot(table, 1.8);
+  assert.ok(slot, "1.8 秒內應該落定");
+  assert.equal(slot.slot, 6);
+});
