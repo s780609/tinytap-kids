@@ -1,24 +1,43 @@
 /**
  * 小精靈模擬核心：固定步長 60 tick/秒、就地修改 state、不讀時間、不用 Math.random。
- * 角色站在格子 (col,row) 上、朝 dir 往下一格走了 t（0～1），只在格子中心轉彎。
+ * 角色站在格子 (col,row) 上、朝 dir 往下一格走了 t（0～1），只在格子中心轉彎
+ * （剛走過路口一點點才按的轉彎會退回路口中心再轉）。
  */
 import {
+  BONUS_MAZE,
   COLS,
   DX,
   DY,
   FRUIT_TILE,
   HOUSE_CENTER,
   HOUSE_EXIT,
-  PAC_START,
+  ROWS,
   createDots,
   isOpen,
   isTunnel,
+  mazeForLevel,
   opposite,
   wrapCol,
 } from "./maze.ts";
-import type { Dir, Tile } from "./maze.ts";
-import { DEATH_RELEASE, FRUIT_POINTS, fruitOf, levelSpec } from "./levels.ts";
-import type { DifficultyConfig, FruitKind, LevelSpec } from "./levels.ts";
+import type { Dir, Maze, Tile } from "./maze.ts";
+import {
+  BIG_STAR_POINTS,
+  BONUS_PERFECT,
+  BONUS_SPEED,
+  DEATH_RELEASE,
+  FRUIT_POINTS,
+  ITEM_AT_EATEN,
+  ITEM_KINDS,
+  ITEM_TICKS,
+  MAGNET_RANGE,
+  SPEED_MUL,
+  STAR_POINTS,
+  bonusAfter,
+  fruitOf,
+  itemTicks,
+  levelSpec,
+} from "./levels.ts";
+import type { DifficultyConfig, FruitKind, ItemKind, LevelSpec } from "./levels.ts";
 import { randInt } from "../tank/rng.ts";
 
 export type GhostId = "red" | "pink" | "cyan" | "orange";
@@ -58,7 +77,13 @@ export type GameEvent =
   | { type: "death" }
   | { type: "levelClear" }
   | { type: "extraLife" }
-  | { type: "gameOver" };
+  | { type: "gameOver" }
+  | { type: "itemAppear" }
+  | { type: "item"; kind: ItemKind }
+  | { type: "powerEnd" }
+  | { type: "star"; big: boolean }
+  | { type: "bonusStart" }
+  | { type: "bonusEnd"; perfect: boolean };
 
 export interface Input {
   dir: Dir | null;
@@ -95,6 +120,19 @@ export interface GameState {
   idleTicks: number;
   afterDeath: boolean;
   seed: number;
+  /** 這一關的迷宮 */
+  maze: Maze;
+  /** 獎勵關（第 level 關過關後、下一關之前） */
+  bonus: boolean;
+  /** 獎勵關剩下的時間 */
+  bonusTicks: number;
+  /** 獎勵關結算：收了幾顆、是否全收 */
+  bonusResult: { got: number; total: number; perfect: boolean } | null;
+  /** 地圖上的道具（每關最多出現一次） */
+  item: { kind: ItemKind; col: number; row: number; ticks: number } | null;
+  itemSpawned: boolean;
+  /** 正在生效的道具 */
+  power: { kind: ItemKind; ticks: number; total: number } | null;
 }
 
 export const READY_START_TICKS = 150;
@@ -111,6 +149,10 @@ export const HOUSE_SPEED = 3 / 60;
 export const EYES_SPEED = 12 / 60;
 /** 剩幾秒開始閃白 */
 export const FLASH_TICKS = 120;
+/** 走過格子中心多少以內按轉彎，還算來得及轉 */
+export const CORNER_GRACE = 0.3;
+/** 道具剩多久開始閃 */
+export const ITEM_BLINK_TICKS = 180;
 
 const GHOST_IDS: readonly GhostId[] = ["red", "pink", "cyan", "orange"];
 /** 粉、青、橘在屋裡的位置 */
@@ -139,9 +181,10 @@ function newGhost(id: GhostId): Ghost {
 }
 
 function resetActors(s: GameState): void {
-  s.pac = { col: PAC_START.col, row: PAC_START.row, dir: 3, t: 0, moving: false };
+  const start = s.maze.pacStart;
+  s.pac = { col: start.col, row: start.row, dir: 3, t: 0, moving: false };
   s.want = null;
-  s.ghosts = GHOST_IDS.map(newGhost);
+  s.ghosts = s.bonus ? [] : GHOST_IDS.map(newGhost);
   s.modeIdx = 0;
   s.modeTicks = 0;
   s.frightTicks = 0;
@@ -151,18 +194,36 @@ function resetActors(s: GameState): void {
   s.fruit = null;
   s.houseDots = 0;
   s.idleTicks = 0;
+  s.item = null;
+  s.power = null;
+}
+
+function loadMaze(s: GameState, maze: Maze): void {
+  s.maze = maze;
+  s.dots = createDots(maze);
+  s.dotsTotal = s.dots.reduce((n, v) => n + (v > 0 ? 1 : 0), 0);
+  s.dotsLeft = s.dotsTotal;
+  s.afterDeath = false;
+  s.itemSpawned = false;
+  s.bonusResult = null;
+  resetActors(s);
+  s.phase = "ready";
+  s.phaseTicks = READY_TICKS;
 }
 
 function startLevel(s: GameState, level: number): void {
   s.level = level;
   s.spec = levelSpec(s.cfg, level);
-  s.dots = createDots();
-  s.dotsTotal = s.dots.reduce((n, v) => n + (v > 0 ? 1 : 0), 0);
-  s.dotsLeft = s.dotsTotal;
-  s.afterDeath = false;
-  resetActors(s);
-  s.phase = "ready";
-  s.phaseTicks = READY_TICKS;
+  s.bonus = false;
+  s.bonusTicks = 0;
+  loadMaze(s, mazeForLevel(level));
+}
+
+function startBonus(s: GameState, events: GameEvent[]): void {
+  s.bonus = true;
+  s.bonusTicks = s.cfg.bonusSec * 60;
+  loadMaze(s, BONUS_MAZE);
+  events.push({ type: "bonusStart" });
 }
 
 export function createGame(cfg: DifficultyConfig, seed: number): GameState {
@@ -173,6 +234,8 @@ export function createGame(cfg: DifficultyConfig, seed: number): GameState {
     nextLifeIdx: 0,
     tick: 0,
     seed: seed >>> 0,
+    bonus: false,
+    bonusTicks: 0,
   } as GameState;
   startLevel(s, 1);
   s.phaseTicks = READY_START_TICKS;
@@ -244,7 +307,7 @@ function targetOf(s: GameState, g: Ghost): Tile {
 
 /** 在格子中心選下一步：不回頭，藍色亂走，其餘往目標直線距離最近的方向 */
 function chooseDir(s: GameState, g: Ghost): Dir {
-  const options = TIE_ORDER.filter((d) => d !== opposite(g.dir) && isOpen(g.col + DX[d], g.row + DY[d]));
+  const options = TIE_ORDER.filter((d) => d !== opposite(g.dir) && isOpen(s.maze, g.col + DX[d], g.row + DY[d]));
   if (options.length === 0) return opposite(g.dir);
   if (g.fright && g.state === "active") return options[randInt(s, 0, options.length - 1)];
   const target = targetOf(s, g);
@@ -283,12 +346,39 @@ function startFright(s: GameState): void {
   }
 }
 
+function endBonus(s: GameState, events: GameEvent[]): void {
+  const perfect = s.dotsLeft === 0;
+  if (perfect) addScore(s, BONUS_PERFECT, events);
+  s.bonusResult = { got: s.dotsTotal - s.dotsLeft, total: s.dotsTotal, perfect };
+  s.phase = "cleared";
+  s.phaseTicks = CLEARED_TICKS;
+  events.push({ type: "bonusEnd", perfect });
+}
+
+function spawnItem(s: GameState, events: GameEvent[]): void {
+  s.itemSpawned = true;
+  const p = tileOf(s.pac);
+  const far = s.maze.itemTiles.filter((t) => Math.abs(t.col - p.col) + Math.abs(t.row - p.row) >= 6);
+  const list = far.length > 0 ? far : s.maze.itemTiles;
+  if (list.length === 0) return;
+  const t = list[randInt(s, 0, list.length - 1)];
+  const kind = ITEM_KINDS[randInt(s, 0, ITEM_KINDS.length - 1)];
+  s.item = { kind, col: t.col, row: t.row, ticks: ITEM_TICKS };
+  events.push({ type: "itemAppear" });
+}
+
 function eatAt(s: GameState, col: number, row: number, events: GameEvent[]): void {
   const idx = row * COLS + col;
   const v = s.dots[idx];
   if (v === 0) return;
   s.dots[idx] = 0;
   s.dotsLeft--;
+  if (s.bonus) {
+    addScore(s, v === 2 ? BIG_STAR_POINTS : STAR_POINTS, events);
+    events.push({ type: "star", big: v === 2 });
+    if (s.dotsLeft === 0) endBonus(s, events);
+    return;
+  }
   s.houseDots++;
   s.idleTicks = 0;
   if (v === 2) {
@@ -304,26 +394,47 @@ function eatAt(s: GameState, col: number, row: number, events: GameEvent[]): voi
     s.fruit = { kind: fruitOf(s.level), ticks: FRUIT_TICKS };
     events.push({ type: "fruitAppear" });
   }
+  if (!s.itemSpawned && eaten === Math.round(s.dotsTotal * ITEM_AT_EATEN)) spawnItem(s, events);
   if (s.dotsLeft === 0) {
     s.phase = "cleared";
     s.phaseTicks = CLEARED_TICKS;
     s.fruit = null;
+    s.item = null;
+    s.power = null;
     events.push({ type: "levelClear" });
   }
 }
 
 // ---------- 移動 ----------
 
+function pacSpeed(s: GameState): number {
+  if (s.bonus) return BONUS_SPEED;
+  const base = s.frightTicks > 0 ? s.spec.pacFrightSpeed : s.spec.pacSpeed;
+  return s.power?.kind === "speed" ? base * SPEED_MUL : base;
+}
+
 function movePac(s: GameState, events: GameEvent[]): void {
   const p = s.pac;
+  const m = s.maze;
   const want = s.want;
   if (want !== null && want === opposite(p.dir) && p.t > 0) reverseMover(p);
-  let rem = s.frightTicks > 0 ? s.spec.pacFrightSpeed : s.spec.pacSpeed;
+  // 轉彎寬容：剛走過路口一點點才按，退回路口中心再轉
+  if (
+    want !== null &&
+    p.t > 0 &&
+    p.t <= CORNER_GRACE &&
+    want !== p.dir &&
+    want !== opposite(p.dir) &&
+    isOpen(m, p.col + DX[want], p.row + DY[want])
+  ) {
+    p.t = 0;
+  }
+  let rem = pacSpeed(s);
   p.moving = false;
   while (rem > EPS) {
     if (p.t === 0) {
-      if (want !== null && isOpen(p.col + DX[want], p.row + DY[want])) p.dir = want;
-      else if (!isOpen(p.col + DX[p.dir], p.row + DY[p.dir])) break;
+      if (want !== null && isOpen(m, p.col + DX[want], p.row + DY[want])) p.dir = want;
+      else if (!isOpen(m, p.col + DX[p.dir], p.row + DY[p.dir])) break;
     }
     const len = Math.min(rem, 1 - p.t);
     p.t += len;
@@ -357,7 +468,7 @@ function moveInHouse(g: Ghost, x: number, y: number, dist: number): boolean {
 
 function ghostSpeed(s: GameState, g: Ghost): number {
   if (g.state === "eaten") return EYES_SPEED;
-  if (isTunnel(g.col, g.row)) return s.spec.ghostTunnelSpeed;
+  if (isTunnel(s.maze, g.col, g.row)) return s.spec.ghostTunnelSpeed;
   if (g.fright) return s.spec.ghostFrightSpeed;
   return s.spec.ghostSpeed;
 }
@@ -416,12 +527,19 @@ function releaseGhosts(s: GameState): void {
   }
 }
 
+/** 冰凍道具生效時，還沒被吃掉的鬼都停住 */
+export function isFrozen(s: GameState, g: Ghost): boolean {
+  return s.power?.kind === "freeze" && g.state !== "eaten" && g.state !== "entering";
+}
+
 function collide(s: GameState, events: GameEvent[]): void {
   const p = posOf(s.pac);
   for (const g of s.ghosts) {
     if (g.state !== "active") continue;
     const q = posOf(g);
     if (Math.abs(p.x - q.x) >= 0.5 || Math.abs(p.y - q.y) >= 0.5) continue;
+    // 被冰住的鬼碰到不會死（變藍時照樣可以吃）
+    if (!g.fright && isFrozen(s, g)) continue;
     if (g.fright) {
       s.combo = Math.min(4, s.combo + 1);
       const points = 200 * 2 ** (s.combo - 1);
@@ -437,6 +555,8 @@ function collide(s: GameState, events: GameEvent[]): void {
     s.phaseTicks = DYING_TICKS;
     s.fruit = null;
     s.popup = null;
+    s.item = null;
+    s.power = null;
     events.push({ type: "death" });
     return;
   }
@@ -453,12 +573,56 @@ function eatFruit(s: GameState, events: GameEvent[]): void {
   events.push({ type: "fruit", points });
 }
 
+function pickItem(s: GameState, events: GameEvent[]): void {
+  const it = s.item;
+  if (!it) return;
+  const t = tileOf(s.pac);
+  if (t.col !== it.col || t.row !== it.row) return;
+  const ticks = itemTicks(s.cfg, it.kind);
+  s.power = { kind: it.kind, ticks, total: ticks };
+  s.item = null;
+  events.push({ type: "item", kind: it.kind });
+}
+
+/** 磁鐵：吸走身邊的小豆子（大力丸還是要自己去吃） */
+function magnet(s: GameState, events: GameEvent[]): void {
+  const t = tileOf(s.pac);
+  for (let dy = -MAGNET_RANGE; dy <= MAGNET_RANGE; dy++) {
+    const row = t.row + dy;
+    if (row < 0 || row >= ROWS) continue;
+    for (let dx = -MAGNET_RANGE; dx <= MAGNET_RANGE; dx++) {
+      const col = wrapCol(t.col + dx);
+      if (s.dots[row * COLS + col] !== 1) continue;
+      eatAt(s, col, row, events);
+      if (s.phase !== "playing") return;
+    }
+  }
+}
+
+function bonusTick(s: GameState, events: GameEvent[]): void {
+  if (--s.bonusTicks <= 0) {
+    endBonus(s, events);
+    return;
+  }
+  movePac(s, events);
+}
+
 function playTick(s: GameState, events: GameEvent[]): void {
+  if (s.bonus) {
+    bonusTick(s, events);
+    return;
+  }
   if (s.popup && --s.popup.ticks <= 0) s.popup = null;
   if (s.freezeTicks > 0) {
     s.freezeTicks--;
     return;
   }
+
+  if (s.power && --s.power.ticks <= 0) {
+    s.power = null;
+    events.push({ type: "powerEnd" });
+  }
+  if (s.item && --s.item.ticks <= 0) s.item = null;
 
   if (s.frightTicks > 0) {
     if (--s.frightTicks === 0) {
@@ -477,8 +641,13 @@ function playTick(s: GameState, events: GameEvent[]): void {
 
   movePac(s, events);
   if (s.phase !== "playing") return;
+  if (s.power?.kind === "magnet") {
+    magnet(s, events);
+    if (s.phase !== "playing") return;
+  }
   eatFruit(s, events);
-  for (const g of s.ghosts) moveGhost(s, g);
+  pickItem(s, events);
+  for (const g of s.ghosts) if (!isFrozen(s, g)) moveGhost(s, g);
   collide(s, events);
 }
 
@@ -506,7 +675,9 @@ export function step(s: GameState, input: Input, events: GameEvent[]): void {
       s.phaseTicks = READY_TICKS;
       return;
     case "cleared":
-      if (--s.phaseTicks <= 0) startLevel(s, s.level + 1);
+      if (--s.phaseTicks > 0) return;
+      if (!s.bonus && bonusAfter(s.level)) startBonus(s, events);
+      else startLevel(s, s.level + 1);
       return;
     case "over":
       return;

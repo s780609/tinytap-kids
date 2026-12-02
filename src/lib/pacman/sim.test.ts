@@ -1,8 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { COLS, PAC_START } from "./maze.ts";
+import { BONUS_MAZE, COLS, DX, DY, MAZES, PAC_START, ROWS, isOpen, wrapCol } from "./maze.ts";
 import type { Dir } from "./maze.ts";
-import { DIFFICULTIES, FRUIT_POINTS, levelSpec } from "./levels.ts";
+import {
+  BIG_STAR_POINTS,
+  BONUS_PERFECT,
+  BONUS_SPEED,
+  DIFFICULTIES,
+  FRUIT_POINTS,
+  ITEM_SEC,
+  SPEED_MUL,
+  STAR_POINTS,
+  itemTicks,
+  levelSpec,
+} from "./levels.ts";
 import {
   CLEARED_TICKS,
   DYING_TICKS,
@@ -264,4 +275,235 @@ test("速度：第 1 關小精靈每秒 4 格，鬼比小精靈慢一點", () =>
   const s1 = levelSpec(DIFFICULTIES.classic, 1);
   assert.ok(Math.abs(s1.pacSpeed * 60 - 4) < 1e-9);
   assert.ok(s1.ghostSpeed < s1.pacSpeed);
+});
+
+// ---------- 轉彎寬容 ----------
+
+test("剛走過路口一點點才按轉彎，還是會在那個路口轉", () => {
+  const s = playing();
+  // 第 19 列整排是通道，(8,18) 往上通
+  s.pac = { col: 8, row: 19, dir: 3, t: 0.2, moving: true };
+  run(s, 1, 0);
+  assert.equal(s.pac.dir, 0);
+  assert.equal(s.pac.col, 8);
+  assert.ok(s.pac.t > 0 && s.pac.t < 0.2);
+});
+
+test("走過路口太多就等下一個路口", () => {
+  const s = playing();
+  s.pac = { col: 8, row: 19, dir: 3, t: 0.5, moving: true };
+  run(s, 1, 0);
+  assert.equal(s.pac.dir, 3);
+  assert.equal(s.pac.col, 8);
+});
+
+// ---------- 多張迷宮 ----------
+
+test("每一關換一張迷宮，迷宮的豆子數跟著換", () => {
+  const s = playing();
+  assert.equal(s.maze, MAZES[0]);
+  s.dots.fill(0);
+  s.dots[PAC_START.row * COLS + PAC_START.col - 1] = 1;
+  s.dotsLeft = 1;
+  run(s, 20);
+  run(s, CLEARED_TICKS);
+  assert.equal(s.level, 2);
+  assert.equal(s.maze, MAZES[1]);
+  assert.equal(s.dotsLeft, s.dotsTotal);
+  assert.deepEqual({ col: s.pac.col, row: s.pac.row }, MAZES[1].pacStart);
+});
+
+// ---------- 道具 ----------
+
+test("吃掉一半豆子時出現一個道具，每關只出現一次", () => {
+  const s = playing(7);
+  const half = Math.round(s.dotsTotal * 0.5);
+  s.dotsLeft = s.dotsTotal - (half - 1);
+  const events = run(s, 15);
+  assert.equal(events.filter((e) => e.type === "itemAppear").length, 1);
+  const it = s.item;
+  assert.ok(it);
+  assert.ok(isOpen(s.maze, it.col, it.row));
+  assert.ok(Math.abs(it.col - s.pac.col) + Math.abs(it.row - s.pac.row) >= 5);
+  s.item = null;
+  s.dotsLeft = s.dotsTotal - (half - 1);
+  assert.ok(!run(s, 15).some((e) => e.type === "itemAppear"));
+});
+
+test("吃到道具開始生效，時間到會結束；輕鬆模式效果比較久", () => {
+  const s = playing();
+  s.item = { kind: "magnet", col: PAC_START.col - 1, row: PAC_START.row, ticks: 600 };
+  const events = run(s, 20);
+  const ev = events.find((e) => e.type === "item");
+  assert.ok(ev && ev.type === "item" && ev.kind === "magnet");
+  assert.equal(s.item, null);
+  assert.equal(s.power?.kind, "magnet");
+  s.power!.ticks = 2;
+  assert.ok(run(s, 2).some((e) => e.type === "powerEnd"));
+  assert.equal(s.power, null);
+  assert.equal(itemTicks(DIFFICULTIES.classic, "freeze"), ITEM_SEC.freeze * 60);
+  assert.ok(itemTicks(DIFFICULTIES.easy, "freeze") > itemTicks(DIFFICULTIES.classic, "freeze"));
+});
+
+test("沒吃到的道具過一陣子會消失", () => {
+  const s = playing();
+  s.item = { kind: "speed", col: 1, row: 1, ticks: 3 };
+  run(s, 3);
+  assert.equal(s.item, null);
+});
+
+test("加速鞋：同樣時間走得比較遠", () => {
+  const a = playing();
+  a.pac = { col: 1, row: 19, dir: 1, t: 0, moving: true };
+  const b = playing();
+  b.pac = { col: 1, row: 19, dir: 1, t: 0, moving: true };
+  b.power = { kind: "speed", ticks: 600, total: 600 };
+  run(a, 60);
+  run(b, 60);
+  const da = a.pac.col + a.pac.t - 1;
+  const db = b.pac.col + b.pac.t - 1;
+  assert.ok(Math.abs(db / da - SPEED_MUL) < 0.02, `${da} ${db}`);
+});
+
+test("冰凍：鬼停住，碰到也不會死；變藍的照樣可以吃", () => {
+  const s = playing();
+  s.pac = { col: 1, row: 19, dir: 3, t: 0, moving: false };
+  const g = ghost({ col: 1, row: 19, dir: 1, t: 0.3 });
+  s.ghosts = [g];
+  s.power = { kind: "freeze", ticks: 300, total: 300 };
+  const events = run(s, 30);
+  assert.ok(!events.some((e) => e.type === "death"));
+  assert.equal(s.phase, "playing");
+  assert.equal(g.t, 0.3);
+  g.fright = true;
+  s.frightTicks = 300;
+  assert.ok(run(s, 1).some((e) => e.type === "ghost"));
+});
+
+test("磁鐵：身邊兩格內的小豆子會被吸走，大力丸不會", () => {
+  const s = playing();
+  s.pac = { col: 1, row: 1, dir: 2, t: 0, moving: false };
+  s.want = null;
+  s.power = { kind: "magnet", ticks: 300, total: 300 };
+  const at = (c: number, r: number) => s.dots[r * COLS + c];
+  assert.equal(at(3, 1), 1);
+  assert.equal(at(1, 2), 2);
+  run(s, 1);
+  assert.equal(at(3, 1), 0);
+  assert.equal(at(1, 3), 0);
+  assert.equal(at(1, 2), 2);
+  assert.equal(at(4, 1), 1);
+});
+
+test("被鬼抓到時道具和效果都會消失", () => {
+  const s = playing();
+  s.pac = { col: 1, row: 19, dir: 3, t: 0, moving: false };
+  s.ghosts = [ghost({ col: 1, row: 19 })];
+  s.item = { kind: "speed", col: 5, row: 1, ticks: 600 };
+  s.power = { kind: "magnet", ticks: 300, total: 300 };
+  run(s, 1);
+  assert.equal(s.phase, "dying");
+  assert.equal(s.item, null);
+  assert.equal(s.power, null);
+});
+
+// ---------- 獎勵關 ----------
+
+function clearLevel(s: GameState): GameEvent[] {
+  s.phase = "playing";
+  s.ghosts = [];
+  s.dots.fill(0);
+  const c = s.pac.col - 1;
+  s.dots[s.pac.row * COLS + c] = 1;
+  s.dotsLeft = 1;
+  s.pac.dir = 3;
+  s.pac.t = 0;
+  const events: GameEvent[] = [];
+  while (s.phase === "playing") step(s, { dir: null }, events);
+  for (let i = 0; i < CLEARED_TICKS; i++) step(s, { dir: null }, events);
+  return events;
+}
+
+test("第 3 關過關後進獎勵關：沒有鬼、限時，結束後進第 4 關", () => {
+  const s = playing();
+  s.level = 2;
+  clearLevel(s);
+  assert.equal(s.level, 3);
+  assert.equal(s.bonus, false);
+  const events = clearLevel(s);
+  assert.ok(events.some((e) => e.type === "bonusStart"));
+  assert.equal(s.bonus, true);
+  assert.equal(s.level, 3);
+  assert.equal(s.maze, BONUS_MAZE);
+  assert.equal(s.ghosts.length, 0);
+  assert.equal(s.phase, "ready");
+  run(s, READY_TICKS);
+  assert.equal(s.phase, "playing");
+  // 不動就讓時間跑完
+  const score = s.score;
+  const end = run(s, DIFFICULTIES.classic.bonusSec * 60);
+  const ev = end.find((e) => e.type === "bonusEnd");
+  assert.ok(ev && ev.type === "bonusEnd" && !ev.perfect);
+  assert.equal(s.phase, "cleared");
+  assert.equal(s.bonusResult?.perfect, false);
+  assert.ok(s.score >= score);
+  run(s, CLEARED_TICKS);
+  assert.equal(s.level, 4);
+  assert.equal(s.bonus, false);
+  assert.equal(s.ghosts.length, 4);
+  assert.equal(s.maze, MAZES[3]);
+});
+
+test("獎勵關：小星星、大星星計分，全部收完有額外獎勵", () => {
+  const s = playing();
+  s.level = 3;
+  clearLevel(s);
+  s.phase = "playing";
+  const p = s.pac;
+  const left = p.row * COLS + p.col - 1;
+  s.dots.fill(0);
+  s.dots[left] = 1;
+  s.dots[left - 1] = 2;
+  s.dotsLeft = 2;
+  const before = s.score;
+  const events = run(s, 30);
+  assert.equal(events.filter((e) => e.type === "star").length, 2);
+  const ev = events.find((e) => e.type === "bonusEnd");
+  assert.ok(ev && ev.type === "bonusEnd" && ev.perfect);
+  assert.equal(s.score - before, STAR_POINTS + BIG_STAR_POINTS + BONUS_PERFECT);
+});
+
+test("獎勵關的時間夠用：照「最近的星星先收」的走法，在時限內收得完", () => {
+  const m = BONUS_MAZE;
+  const dots = new Set<number>();
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (m.rows[r][c] === "." || m.rows[r][c] === "o") dots.add(r * COLS + c);
+  let cur = m.pacStart.row * COLS + m.pacStart.col;
+  let steps = 0;
+  while (dots.size > 0) {
+    // BFS 找最近的星星
+    const dist = new Map<number, number>([[cur, 0]]);
+    const queue = [cur];
+    let found = -1;
+    while (queue.length && found < 0) {
+      const i = queue.shift()!;
+      for (let d = 0; d < 4; d++) {
+        const c = wrapCol((i % COLS) + DX[d]);
+        const r = Math.floor(i / COLS) + DY[d];
+        const j = r * COLS + c;
+        if (!isOpen(m, c, r) || dist.has(j)) continue;
+        dist.set(j, dist.get(i)! + 1);
+        if (dots.has(j)) {
+          found = j;
+          break;
+        }
+        queue.push(j);
+      }
+    }
+    steps += dist.get(found)!;
+    dots.delete(found);
+    cur = found;
+  }
+  const sec = steps / (BONUS_SPEED * 60);
+  assert.ok(sec < DIFFICULTIES.classic.bonusSec * 0.85, `要 ${sec.toFixed(1)} 秒`);
+  assert.ok(sec > DIFFICULTIES.classic.bonusSec * 0.5, `只要 ${sec.toFixed(1)} 秒，太簡單`);
 });
