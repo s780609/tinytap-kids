@@ -32,6 +32,12 @@ const DEMO_LEAD = 0.15;
 const MAX_VOICES = 8;
 /** 畫面上同時最多幾個飄起來的音符 */
 const MAX_FLOATS = 18;
+/** 拍舞台上的伴舞動物：左邊那隻唱低音、中間中音、右邊高音（每拍一下換一個音） */
+const STAGE_NOTES = [
+  [60, 64, 62],
+  [65, 67, 65],
+  [72, 69, 71],
+];
 /** 每種音色有自己的三隻伴舞動物 */
 const DANCERS: Record<string, string[]> = {
   piano: ["rabbit", "cat", "panda"],
@@ -89,6 +95,7 @@ export default function PianoGame() {
   const heldRef = useRef(new Map<number, VoiceHandle>());
   const lights = useKeyLights();
   const floatCountRef = useRef(0);
+  const stageTapRef = useRef(0);
 
   useEffect(() => {
     audioManager.init();
@@ -306,6 +313,18 @@ export default function PianoGame() {
     goIdle();
   };
 
+  /** 拍舞台（伴舞動物那一區）也有聲音：拍到哪隻動物，牠就跳起來唱一個音 */
+  const tapStage = (e: React.PointerEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const third = Math.max(0, Math.min(2, Math.floor(((e.clientX - rect.left) / rect.width) * 3)));
+    const notes = STAGE_NOTES[third];
+    const midi = notes[stageTapRef.current++ % notes.length];
+    dance(midi);
+    spawnFloat(midi);
+    lights.flash(midi, 220);
+    withAudio(() => sound(keyBusRef.current, midi, undefined, 0.6));
+  };
+
   const toggleGuide = () => {
     audioManager.pop();
     if (modeRef.current.kind === "guide") {
@@ -439,7 +458,7 @@ export default function PianoGame() {
       </div>
 
       {/* 舞台：伴舞的小動物，彈琴牠們就跳 */}
-      <div className="flex-1 min-h-0 flex items-end justify-center gap-[6%] px-6 pt-1">
+      <div className="flex-1 min-h-0 flex items-end justify-center gap-[6%] px-6 pt-1" onPointerDown={tapStage}>
         {dancers.map((animal, i) => {
           const Animal = animal.component;
           return (
@@ -448,7 +467,7 @@ export default function PianoGame() {
               ref={(el) => {
                 dancerEls.current[i] = el;
               }}
-              className="h-full max-h-36 landscape:max-h-28 aspect-square origin-bottom animate-bounce-in [&>svg]:w-full [&>svg]:h-full"
+              className="h-full max-h-28 aspect-square origin-bottom animate-bounce-in [&>svg]:w-full [&>svg]:h-full"
             >
               <Animal />
             </div>

@@ -273,4 +273,3 @@ export function withAudio(fn: (ctx: AudioContext) => void) {
   });
 }
 
-if (typeof window !== "undefined") (window as unknown as { __audio: unknown }).__audio = audioManager; // DEBUG-TEMP

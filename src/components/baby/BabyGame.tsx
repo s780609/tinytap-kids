@@ -206,7 +206,6 @@ export default function BabyGame() {
       else worldRef.current = createWorld(w, h, Date.now() >>> 0, CRITTER_ANIMALS.length);
     };
     fit();
-    (window as unknown as { __debug: unknown }).__debug = worldRef; // DEBUG-TEMP
     window.addEventListener("resize", fit);
 
     let raf = 0;

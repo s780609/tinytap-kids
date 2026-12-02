@@ -54,6 +54,7 @@ export default function AnimalKeyboardGame() {
   const starEls = useRef(new Map<number, HTMLElement>());
   const starRef = useRef<number | null>(null);
   const floatCountRef = useRef(0);
+  const stageTapRef = useRef(0);
   const lights = useKeyLights();
 
   useEffect(() => {
@@ -180,6 +181,16 @@ export default function AnimalKeyboardGame() {
     });
   };
 
+  /** 拍舞台也有反應：組裡的動物輪流跳出來叫一聲（跳著換，每次都不一樣） */
+  const tapStage = () => {
+    const keys = setRef.current.keys;
+    stageTapRef.current = (stageTapRef.current + 3) % keys.length;
+    const key = keys[stageTapRef.current];
+    lights.flash(key.midi, 300);
+    showStar(key);
+    withAudio(() => sing(key, undefined, 1.2));
+  };
+
   const chooseSet = (next: AnimalSet) => {
     audioManager.pop();
     if (next.id === setRef.current.id) return;
@@ -273,6 +284,7 @@ export default function AnimalKeyboardGame() {
       <div
         key={set.id}
         ref={stageRef}
+        onPointerDown={tapStage}
         className="group relative flex-1 min-h-0 landscape:flex-none landscape:absolute landscape:top-1 landscape:left-[280px] landscape:right-[88px] landscape:h-[76px]"
       >
         <span className="absolute inset-0 flex items-center justify-center text-2xl font-black text-[#90A4AE] animate-pulse group-data-[started]:hidden">
