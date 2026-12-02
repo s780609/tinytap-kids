@@ -2,8 +2,9 @@
  * 小精靈純 canvas 繪圖（不含 React）。
  * u = 每格幾個裝置像素；模擬裡的座標是格子中心（整數），畫的時候 +0.5。
  */
-import { COLS, DX, DY, FRUIT_TILE, HOUSE_EXIT, MAGNET_RANGE_TILES, ROWS, charAt } from "./pacmanRenderConst";
+import { COLS, DX, DY, FRUIT_TILE, HOUSE_EXIT, ROWS, charAt } from "@/lib/pacman/maze";
 import type { Dir, Maze } from "@/lib/pacman/maze";
+import { BONUS_PERFECT, MAGNET_RANGE } from "@/lib/pacman/levels";
 import type { FruitKind, ItemKind } from "@/lib/pacman/levels";
 import { DYING_FREEZE, DYING_TICKS, FLASH_TICKS, ITEM_BLINK_TICKS, ghostPos, isFrozen, posOf } from "@/lib/pacman/sim";
 import type { GameState, Ghost, GhostId } from "@/lib/pacman/sim";
@@ -21,16 +22,21 @@ export const FRUIT_EMOJI: Record<FruitKind, string> = {
   key: "🔑",
 };
 
+export const ITEM_INFO: Record<ItemKind, { label: string; color: string }> = {
+  speed: { label: "加速鞋", color: "#FFD23F" },
+  freeze: { label: "冰凍", color: "#8FE3FF" },
+  magnet: { label: "磁鐵", color: "#FF6B6B" },
+};
+
 const C = {
-  wall: "#3B4BFF",
   wallFlash: "#FFFFFF",
-  door: "#FFB8FF",
-  dot: "#FFB8AE",
   pac: "#FFE600",
   frightBody: "#2337FF",
   frightFace: "#FFB8AE",
   flashBody: "#F5F5F5",
   flashFace: "#FF2A2A",
+  iceBody: "#CDF3FF",
+  iceEdge: "#FFFFFF",
   eyeWhite: "#FFFFFF",
   pupil: "#1A2BD6",
   popup: "#00FFFF",
@@ -44,24 +50,24 @@ const GHOST_COLOR: Record<GhostId, string> = {
   orange: "#FFB852",
 };
 
-// ───────── 迷宮（畫一次存在離屏 canvas） ─────────
+// ───────── 迷宮（每張迷宮、每種大小畫一次存在離屏 canvas） ─────────
 
 /** 牆線離格子邊緣多遠（格） */
 const INSET = 0.32;
 
-const isWall = (c: number, r: number) => charAt(c, r) === "#";
-/** 牆的這一側要不要畫線：迷宮範圍外和 _ 都不畫 */
-function isSpace(c: number, r: number): boolean {
-  if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return false;
-  const ch = MAZE_ROWS[r][c];
-  return ch !== "#" && ch !== "_";
-}
-
 type Seg = [number, number, number, number];
 type Corner = { ax: number; ay: number; px: number; py: number; bx: number; by: number };
+type WallShapes = { segs: Seg[]; corners: Corner[] };
 
 /** 牆邊線段與內凹轉角（格座標） */
-function buildWallShapes(): { segs: Seg[]; corners: Corner[] } {
+function buildWallShapes(m: Maze): WallShapes {
+  const isWall = (c: number, r: number) => charAt(m, c, r) === "#";
+  /** 牆的這一側要不要畫線：迷宮範圍外和 _ 都不畫 */
+  const isSpace = (c: number, r: number) => {
+    if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return false;
+    const ch = m.rows[r][c];
+    return ch !== "#" && ch !== "_";
+  };
   const segs: Seg[] = [];
   const corners: Corner[] = [];
   const i = INSET;
@@ -93,46 +99,137 @@ function buildWallShapes(): { segs: Seg[]; corners: Corner[] } {
   return { segs, corners };
 }
 
-const WALLS = buildWallShapes();
+const wallCache = new Map<string, WallShapes>();
+function wallsOf(m: Maze): WallShapes {
+  let w = wallCache.get(m.def.id);
+  if (!w) {
+    w = buildWallShapes(m);
+    wallCache.set(m.def.id, w);
+  }
+  return w;
+}
 
 export interface RenderCache {
   maze: HTMLCanvasElement | null;
   flash: HTMLCanvasElement | null;
-  u: number;
+  /** 目前快取的是哪一張迷宮、多大 */
+  key: string;
 }
 
 export function createRenderCache(): RenderCache {
-  return { maze: null, flash: null, u: 0 };
+  return { maze: null, flash: null, key: "" };
 }
 
-function drawMaze(u: number, color: string): HTMLCanvasElement {
+function drawMaze(m: Maze, u: number, color: string): HTMLCanvasElement {
   const c = document.createElement("canvas");
   c.width = COLS * u;
   c.height = ROWS * u;
   const ctx = c.getContext("2d");
   if (!ctx) return c;
+  const walls = wallsOf(m);
   ctx.strokeStyle = color;
   ctx.lineWidth = Math.max(1.5, u * 0.14);
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   ctx.beginPath();
-  for (const [x0, y0, x1, y1] of WALLS.segs) {
+  for (const [x0, y0, x1, y1] of walls.segs) {
     ctx.moveTo(x0 * u, y0 * u);
     ctx.lineTo(x1 * u, y1 * u);
   }
-  for (const k of WALLS.corners) {
+  for (const k of walls.corners) {
     ctx.moveTo(k.ax * u, k.ay * u);
     ctx.arcTo(k.px * u, k.py * u, k.bx * u, k.by * u, INSET * u);
     ctx.lineTo(k.bx * u, k.by * u);
   }
   ctx.stroke();
   // 鬼屋門
-  ctx.fillStyle = C.door;
+  ctx.fillStyle = m.def.theme.door;
   for (let r = 0; r < ROWS; r++) {
-    const col = MAZE_ROWS[r].indexOf("-");
+    const col = m.rows[r].indexOf("-");
     if (col >= 0) ctx.fillRect(col * u, (r + 0.42) * u, u, Math.max(2, u * 0.16));
   }
   return c;
+}
+
+// ───────── 小東西 ─────────
+
+/** 四角星：r 外半徑、k 內縮比例 */
+function star(ctx: Ctx, cx: number, cy: number, r: number, k: number, rot: number): void {
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const a = rot + (i * Math.PI) / 4;
+    const rr = i % 2 === 0 ? r : r * k;
+    if (i === 0) ctx.moveTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
+    else ctx.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+/** 道具圖示（原創造型）：r = 半徑 */
+export function drawItemIcon(ctx: Ctx, kind: ItemKind, cx: number, cy: number, r: number): void {
+  const color = ITEM_INFO[kind].color;
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  switch (kind) {
+    case "speed": {
+      // 閃電
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(cx + r * 0.25, cy - r);
+      ctx.lineTo(cx - r * 0.55, cy + r * 0.12);
+      ctx.lineTo(cx - r * 0.02, cy + r * 0.12);
+      ctx.lineTo(cx - r * 0.25, cy + r);
+      ctx.lineTo(cx + r * 0.55, cy - r * 0.15);
+      ctx.lineTo(cx + r * 0.02, cy - r * 0.15);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    }
+    case "freeze": {
+      // 雪花：三條線加小叉
+      ctx.strokeStyle = color;
+      ctx.lineWidth = Math.max(1.5, r * 0.22);
+      ctx.beginPath();
+      for (let i = 0; i < 3; i++) {
+        const a = (i * Math.PI) / 3 + Math.PI / 2;
+        const dx = Math.cos(a) * r;
+        const dy = Math.sin(a) * r;
+        ctx.moveTo(cx - dx, cy - dy);
+        ctx.lineTo(cx + dx, cy + dy);
+        for (const sgn of [-1, 1]) {
+          const bx = cx + sgn * dx * 0.6;
+          const by = cy + sgn * dy * 0.6;
+          for (const t of [-1, 1]) {
+            const b = a + t * 0.7 + (sgn < 0 ? Math.PI : 0);
+            ctx.moveTo(bx, by);
+            ctx.lineTo(bx + Math.cos(b) * r * 0.35, by + Math.sin(b) * r * 0.35);
+          }
+        }
+      }
+      ctx.stroke();
+      break;
+    }
+    case "magnet": {
+      // 馬蹄形磁鐵，開口朝上
+      const w = Math.max(2, r * 0.42);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = w;
+      ctx.lineCap = "butt";
+      ctx.beginPath();
+      ctx.moveTo(cx - r * 0.6, cy - r * 0.45);
+      ctx.lineTo(cx - r * 0.6, cy + r * 0.05);
+      ctx.arc(cx, cy + r * 0.05, r * 0.6, Math.PI, 0, true);
+      ctx.lineTo(cx + r * 0.6, cy - r * 0.45);
+      ctx.stroke();
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(cx - r * 0.6 - w / 2, cy - r * 0.95, w, r * 0.45);
+      ctx.fillRect(cx + r * 0.6 - w / 2, cy - r * 0.95, w, r * 0.45);
+      break;
+    }
+  }
+  ctx.restore();
 }
 
 // ───────── 角色 ─────────
@@ -143,9 +240,8 @@ function drawPac(ctx: Ctx, u: number, x: number, y: number, dir: Dir, mouth: num
   const cy = (y + 0.5) * u;
   const r = u * 0.65;
   const facing = [-Math.PI / 2, 0, Math.PI / 2, Math.PI][dir];
-  ctx.fillStyle = C.pac;
-  ctx.beginPath();
   if (mouth >= Math.PI - 0.01) return;
+  ctx.beginPath();
   ctx.moveTo(cx, cy);
   ctx.arc(cx, cy, r, facing + mouth, facing - mouth + Math.PI * 2);
   ctx.closePath();
@@ -185,12 +281,13 @@ function ghostEyes(ctx: Ctx, cx: number, cy: number, r: number, dir: Dir): void 
 }
 
 function drawGhost(ctx: Ctx, u: number, s: GameState, g: Ghost): void {
+  const frozen = isFrozen(s, g);
   const { x, y: gy } = ghostPos(g);
-  const y = g.state === "house" ? gy + Math.sin(s.tick / 8 + x) * 0.25 : gy;
+  const y = g.state === "house" && !frozen ? gy + Math.sin(s.tick / 8 + x) * 0.25 : gy;
   const cx = (x + 0.5) * u;
   const cy = (y + 0.5) * u;
   const r = u * 0.65;
-  const frame = Math.floor(s.tick / 8) % 2;
+  const frame = frozen ? 0 : Math.floor(s.tick / 8) % 2;
   if (g.state === "eaten" || g.state === "entering") {
     ghostEyes(ctx, cx, cy, r, g.dir);
     return;
@@ -216,6 +313,17 @@ function drawGhost(ctx: Ctx, u: number, s: GameState, g: Ghost): void {
     ctx.stroke();
     return;
   }
+  // 冰凍：快結束前在冰塊與原色之間閃
+  const ending = frozen && (s.power?.ticks ?? 0) < FLASH_TICKS && Math.floor((s.power?.ticks ?? 0) / 10) % 2 === 0;
+  if (frozen && !ending) {
+    ctx.fillStyle = C.iceBody;
+    ghostBody(ctx, cx, cy, r, 0);
+    ctx.strokeStyle = C.iceEdge;
+    ctx.lineWidth = Math.max(1, r * 0.12);
+    ctx.strokeRect(cx - r * 1.05, cy - r * 1.2, r * 2.1, r * 2.3);
+    ghostEyes(ctx, cx, cy, r, 2);
+    return;
+  }
   ctx.fillStyle = GHOST_COLOR[g.id];
   ghostBody(ctx, cx, cy, r, frame);
   ghostEyes(ctx, cx, cy, r, g.dir);
@@ -223,30 +331,49 @@ function drawGhost(ctx: Ctx, u: number, s: GameState, g: Ghost): void {
 
 // ───────── 主畫面 ─────────
 
+function centerText(ctx: Ctx, u: number, text: string, row: number, size: number, color: string): void {
+  ctx.font = `900 ${Math.round(u * size)}px sans-serif`;
+  const w = ctx.measureText(text).width;
+  ctx.fillStyle = "rgba(0,0,0,0.75)";
+  ctx.fillRect((COLS * u - w) / 2 - u * 0.3, (row + 0.5 - size * 0.62) * u, w + u * 0.6, size * 1.24 * u);
+  ctx.fillStyle = color;
+  ctx.fillText(text, (COLS * u) / 2, (row + 0.5) * u);
+}
+
 export function drawGame(ctx: Ctx, u: number, s: GameState, cache: RenderCache): void {
-  if (cache.u !== u || !cache.maze || !cache.flash) {
-    cache.maze = drawMaze(u, C.wall);
-    cache.flash = drawMaze(u, C.wallFlash);
-    cache.u = u;
+  const m = s.maze;
+  const theme = m.def.theme;
+  const key = `${m.def.id}|${u}`;
+  if (cache.key !== key || !cache.maze || !cache.flash) {
+    cache.maze = drawMaze(m, u, theme.wall);
+    cache.flash = drawMaze(m, u, C.wallFlash);
+    cache.key = key;
   }
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, COLS * u, ROWS * u);
 
-  const flash = s.phase === "cleared" && s.phaseTicks < 120 && Math.floor(s.phaseTicks / 15) % 2 === 0;
+  const flash = s.phase === "cleared" && !s.bonus && s.phaseTicks < 120 && Math.floor(s.phaseTicks / 15) % 2 === 0;
   ctx.drawImage(flash ? cache.flash : cache.maze, 0, 0);
 
-  // 豆子與大力丸
+  // 豆子與大力丸（獎勵關是星星）
   const blinkOff = s.phase === "playing" && Math.floor(s.tick / 12) % 2 === 1;
-  ctx.fillStyle = C.dot;
+  ctx.fillStyle = theme.dot;
   const d = Math.max(2, Math.round(u * 0.22));
+  const spin = s.tick * 0.05;
   for (let r = 0; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) {
       const v = s.dots[r * COLS + c];
-      if (v === 1) {
-        ctx.fillRect(Math.round((c + 0.5) * u - d / 2), Math.round((r + 0.5) * u - d / 2), d, d);
-      } else if (v === 2 && !blinkOff) {
+      if (v === 0) continue;
+      const cx = (c + 0.5) * u;
+      const cy = (r + 0.5) * u;
+      if (s.bonus) {
+        if (v === 1) star(ctx, cx, cy, u * 0.3, 0.4, ((c + r) % 2) * 0.4);
+        else star(ctx, cx, cy, u * (0.62 + Math.sin(s.tick * 0.15) * 0.08), 0.42, spin);
+      } else if (v === 1) {
+        ctx.fillRect(Math.round(cx - d / 2), Math.round(cy - d / 2), d, d);
+      } else if (!blinkOff) {
         ctx.beginPath();
-        ctx.arc((c + 0.5) * u, (r + 0.5) * u, u * 0.4, 0, Math.PI * 2);
+        ctx.arc(cx, cy, u * 0.4, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -258,6 +385,18 @@ export function drawGame(ctx: Ctx, u: number, s: GameState, cache: RenderCache):
   if (s.fruit) {
     ctx.font = `${Math.round(u * 1.2)}px sans-serif`;
     ctx.fillText(FRUIT_EMOJI[s.fruit.kind], (FRUIT_TILE.col + 0.5) * u, (FRUIT_TILE.row + 0.55) * u);
+  }
+
+  // 道具：上下浮動，快消失時閃爍
+  const it = s.item;
+  if (it && !(it.ticks < ITEM_BLINK_TICKS && Math.floor(it.ticks / 8) % 2 === 0)) {
+    const cx = (it.col + 0.5) * u;
+    const cy = (it.row + 0.5 + Math.sin(s.tick * 0.12) * 0.1) * u;
+    ctx.fillStyle = "rgba(255,255,255,0.18)";
+    ctx.beginPath();
+    ctx.arc(cx, cy, u * 0.72, 0, Math.PI * 2);
+    ctx.fill();
+    drawItemIcon(ctx, it.kind, cx, cy, u * 0.5);
   }
 
   const dyingAnim = s.phase === "dying" && s.phaseTicks <= DYING_TICKS - DYING_FREEZE;
@@ -276,6 +415,27 @@ export function drawGame(ctx: Ctx, u: number, s: GameState, cache: RenderCache):
     } else {
       mouth = s.pac.moving ? 0.05 + Math.abs(Math.sin(s.tick * 0.35)) * 0.75 : 0.35;
     }
+    const power = s.phase === "playing" ? s.power : null;
+    if (power?.kind === "magnet") {
+      // 磁力圈
+      ctx.strokeStyle = "rgba(255,107,107,0.55)";
+      ctx.lineWidth = Math.max(1, u * 0.08);
+      ctx.setLineDash([u * 0.35, u * 0.25]);
+      ctx.lineDashOffset = -s.tick * 0.3;
+      ctx.beginPath();
+      ctx.arc((p.x + 0.5) * u, (p.y + 0.5) * u, (MAGNET_RANGE + 0.5) * u, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else if (power?.kind === "speed" && s.pac.moving) {
+      // 殘影
+      for (let k = 2; k >= 1; k--) {
+        ctx.globalAlpha = 0.18 * (3 - k);
+        ctx.fillStyle = C.pac;
+        drawPac(ctx, u, p.x - DX[s.pac.dir] * k * 0.45, p.y - DY[s.pac.dir] * k * 0.45, s.pac.dir, 0.35);
+      }
+      ctx.globalAlpha = 1;
+    }
+    ctx.fillStyle = C.pac;
     drawPac(ctx, u, p.x, p.y, s.pac.dir, mouth);
   }
 
@@ -286,8 +446,13 @@ export function drawGame(ctx: Ctx, u: number, s: GameState, cache: RenderCache):
   }
 
   if (s.phase === "ready") {
-    ctx.fillStyle = C.ready;
-    ctx.font = `900 ${Math.round(u * 0.95)}px sans-serif`;
-    ctx.fillText("準備！", (FRUIT_TILE.col + 0.5) * u, (FRUIT_TILE.row + 0.5) * u);
+    centerText(ctx, u, s.bonus ? `獎勵關・${m.def.name}` : m.def.name, HOUSE_EXIT.row, 0.8, theme.wall);
+    centerText(ctx, u, s.bonus ? "收集星星！" : "準備！", s.bonus ? 13 : FRUIT_TILE.row, 0.95, C.ready);
+  }
+
+  if (s.phase === "cleared" && s.bonus && s.bonusResult) {
+    const res = s.bonusResult;
+    centerText(ctx, u, `星星 ${res.got} / ${res.total}`, 7, 0.9, theme.dot);
+    if (res.perfect) centerText(ctx, u, `全部收集！ +${BONUS_PERFECT}`, 13, 0.85, C.popup);
   }
 }

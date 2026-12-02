@@ -154,7 +154,8 @@ export default function RacingGame() {
   const markerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<View | null>(null);
   const inputRef = useRef<RaceInput>({ steer: 0, targetX: null });
-  const holdRef = useRef({ left: false, right: false, keyLeft: false, keyRight: false });
+  /** 按著哪些左右鍵；tap 是剛按下去的方向（按得比一個 tick 還快也不會漏掉） */
+  const holdRef = useRef({ left: false, right: false, keyLeft: false, keyRight: false, tap: 0 as -1 | 0 | 1 });
   const dragRef = useRef<number | null>(null);
   const pausedRef = useRef(false);
   /** 比賽進行中才有：讓按鈕和鍵盤可以暫停／繼續 */
@@ -174,6 +175,7 @@ export default function RacingGame() {
   const clearInput = useCallback(() => {
     const h = holdRef.current;
     h.left = h.right = h.keyLeft = h.keyRight = false;
+    h.tap = 0;
     dragRef.current = null;
     inputRef.current.steer = 0;
     inputRef.current.targetX = null;
@@ -297,7 +299,13 @@ export default function RacingGame() {
 
     const tick = (view: View) => {
       events.length = 0;
+      const tap = holdRef.current.tap;
+      if (tap !== 0) {
+        holdRef.current.tap = 0;
+        if (input.steer === 0) input.steer = tap;
+      }
       stepRace(s, input, events);
+      if (tap !== 0) syncSteer();
       stepFx(fx);
       if (s.phase === "done") afterDone++;
       if (goTicks > 0 && --goTicks === 0) setCount(null);
@@ -352,9 +360,13 @@ export default function RacingGame() {
 
     const onKeyDown = (e: KeyboardEvent) => {
       const h = holdRef.current;
-      if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") h.keyLeft = true;
-      else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") h.keyRight = true;
-      else if (e.key === "p" || e.key === "P" || e.key === "Escape") {
+      if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
+        h.keyLeft = true;
+        if (!e.repeat) h.tap = -1;
+      } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
+        h.keyRight = true;
+        if (!e.repeat) h.tap = 1;
+      } else if (e.key === "p" || e.key === "P" || e.key === "Escape") {
         if (!e.repeat) setPause(!pausedRef.current);
         return;
       } else return;
@@ -479,6 +491,7 @@ export default function RacingGame() {
     onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
       e.currentTarget.setPointerCapture(e.pointerId);
       holdRef.current[side] = true;
+      holdRef.current.tap = side === "left" ? -1 : 1;
       syncSteer();
     },
     onPointerUp: () => {
