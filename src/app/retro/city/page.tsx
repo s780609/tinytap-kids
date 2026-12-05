@@ -1,5 +1,3 @@
-"use client";
-
 import CityGame from "@/components/retro/CityGame";
 import BackButton from "@/components/ui/BackButton";
 

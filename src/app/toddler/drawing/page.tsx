@@ -1,5 +1,3 @@
-"use client";
-
 import DrawingBoard from "@/components/toddler/DrawingBoard";
 import BackButton from "@/components/ui/BackButton";
 

@@ -1,5 +1,3 @@
-"use client";
-
 import KitchenGame from "@/components/toddler/KitchenGame";
 import BackButton from "@/components/ui/BackButton";
 

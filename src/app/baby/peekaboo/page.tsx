@@ -1,5 +1,3 @@
-"use client";
-
 import PeekabooGame from "@/components/baby/PeekabooGame";
 import BackButton from "@/components/ui/BackButton";
 
