@@ -1,5 +1,3 @@
-"use client";
-
 import AnimalKeyboardGame from "@/components/baby/AnimalKeyboardGame";
 import BackButton from "@/components/ui/BackButton";
 

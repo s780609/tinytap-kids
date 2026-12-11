@@ -1,5 +1,3 @@
-"use client";
-
 import WipeGame from "@/components/baby/WipeGame";
 import BackButton from "@/components/ui/BackButton";
 

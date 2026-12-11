@@ -1,5 +1,3 @@
-"use client";
-
 import RacingGame from "@/components/toddler/RacingGame";
 import BackButton from "@/components/ui/BackButton";
 
