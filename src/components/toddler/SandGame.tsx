@@ -12,14 +12,17 @@ import BottleGame from "./sand/BottleGame";
 import MachineGame from "./sand/MachineGame";
 import { Sandbox } from "./sand/sandbox";
 import ToolIcon from "./sand/ToolIcon";
+import ZenGame from "./sand/ZenGame";
 import { TOOL_GROUPS, type SandTool, type ToolGroup } from "./sand/tools";
 
-type Mode = "free" | "machine" | "bottle";
+type Mode = "free" | "machine" | "bottle" | "zen";
 
-/** 玩沙沙：自由玩沙、畫木板的沙子機關、彩色沙瓶 */
+/** 玩沙沙：自由玩沙、畫木板的沙子機關、彩色沙瓶、沙畫 */
 export default function SandGame() {
   const { settings } = useSettings();
   const [mode, setMode] = useState<Mode>("free");
+  /** 沙畫第一次打開才準備，之後跟沙盤一樣一直留著 */
+  const [zenOpened, setZenOpened] = useState(false);
 
   useEffect(() => {
     audioManager.init();
@@ -33,6 +36,7 @@ export default function SandGame() {
       value={mode}
       onChange={(m) => {
         setMode(m);
+        if (m === "zen") setZenOpened(true);
         audioManager.pop();
         buzz();
       }}
@@ -40,15 +44,17 @@ export default function SandGame() {
         { value: "free", label: "玩沙" },
         { value: "machine", label: "機關" },
         { value: "bottle", label: "沙瓶" },
+        { value: "zen", label: "沙畫" },
       ]}
     />
   );
-  // 去玩別的時沙盤只是藏起來，回來城堡還在
+  // 去玩別的時，沙盤和沙畫只是藏起來，回來還在
   return (
     <>
       <FreeSand modeSwitch={modeSwitch} active={mode === "free"} />
       {mode === "machine" && <MachineGame modeSwitch={modeSwitch} />}
       {mode === "bottle" && <BottleGame modeSwitch={modeSwitch} />}
+      {zenOpened && <ZenGame modeSwitch={modeSwitch} active={mode === "zen"} />}
     </>
   );
 }

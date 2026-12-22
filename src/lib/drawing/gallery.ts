@@ -1,5 +1,6 @@
 /**
  * 畫畫板的小畫廊：把作品的縮圖（data URL）存在 localStorage。
+ * 沙畫也用這一份，只是 key 不同。
  * 只留最新的幾張，存不下（超過瀏覽器容量）就再丟掉最舊的。
  */
 
@@ -61,9 +62,9 @@ export function addToGallery(
 export const removeFromGallery = (items: GalleryItem[], id: string) =>
   items.filter((i) => i.id !== id);
 
-export function loadGallery(storage: ReadStorage): GalleryItem[] {
+export function loadGallery(storage: ReadStorage, key = GALLERY_KEY): GalleryItem[] {
   try {
-    return parseGallery(storage.getItem(GALLERY_KEY));
+    return parseGallery(storage.getItem(key));
   } catch {
     return [];
   }
@@ -73,11 +74,11 @@ export function loadGallery(storage: ReadStorage): GalleryItem[] {
  * 存進 storage；存不下就從最舊的開始丟，直到存得下。
  * 回傳實際存進去的清單（連一張都存不下時是空陣列）。
  */
-export function saveGallery(storage: WriteStorage, items: GalleryItem[]): GalleryItem[] {
+export function saveGallery(storage: WriteStorage, items: GalleryItem[], key = GALLERY_KEY): GalleryItem[] {
   let list = items;
   for (;;) {
     try {
-      storage.setItem(GALLERY_KEY, JSON.stringify(list));
+      storage.setItem(key, JSON.stringify(list));
       return list;
     } catch {
       if (list.length === 0) return list;
@@ -94,12 +95,13 @@ export function addAndSave(
   storage: WriteStorage,
   items: GalleryItem[],
   item: GalleryItem,
-  max = GALLERY_MAX
+  max = GALLERY_MAX,
+  key = GALLERY_KEY
 ): { items: GalleryItem[]; saved: boolean } {
   let list = addToGallery(items, item, max);
   while (list.length > 0) {
     try {
-      storage.setItem(GALLERY_KEY, JSON.stringify(list));
+      storage.setItem(key, JSON.stringify(list));
       return { items: list, saved: true };
     } catch {
       list = list.slice(0, -1);

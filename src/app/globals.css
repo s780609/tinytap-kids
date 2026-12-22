@@ -879,7 +879,28 @@ body {
   transform: translateX(-50%);
 }
 .sandbox-mode {
-  width: min(13rem, calc(100% - 168px));
+  width: min(16rem, calc(100% - 156px));
+}
+.sandbox-mode .segmented {
+  flex-wrap: nowrap;
+}
+.sandbox-mode .segment {
+  flex: 1;
+  min-width: 0;
+  padding: 0 2px;
+}
+/* 橫拿的沙畫：切換鈕搬到返回鍵下面，兩個兩個排 */
+.zen-roomy {
+  top: calc(80px + var(--sat));
+  left: calc(12px + var(--sal));
+  width: 120px;
+  transform: none;
+}
+.zen-roomy .segmented {
+  flex-wrap: wrap;
+}
+.zen-roomy .segment {
+  flex: 1 1 45%;
 }
 .machine-title {
   display: flex;
@@ -977,6 +998,45 @@ body {
   font-weight: 900;
   white-space: nowrap;
   pointer-events: none;
+}
+/* 沙畫：分類旁邊放上一步；九種沙排一排 */
+.zen-groups {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 560px;
+}
+.zen-groups .segmented {
+  flex: 1;
+}
+.zen-groups > button {
+  flex-shrink: 0;
+}
+.zen-groups > button:disabled {
+  opacity: 0.45;
+}
+.zen-colors {
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  gap: 5px;
+  width: 100%;
+  max-width: 560px;
+  height: 73px;
+  padding-bottom: 5px;
+}
+.zen-colors button {
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 2px rgb(30 47 92 / 0.18);
+  cursor: pointer;
+}
+.zen-colors button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 4px #1e2f5c, inset 0 0 0 7px #fff;
+}
+.zen-photo {
+  max-height: 58dvh;
+  margin-inline: auto;
+  border-radius: 14px;
 }
 .bottle-shelf {
   display: grid;
@@ -1098,6 +1158,19 @@ body {
   }
   .machine-fresh {
     right: 12px;
+  }
+  .zen-groups {
+    flex-direction: column;
+    width: 60px;
+  }
+  .zen-colors {
+    grid-template-columns: repeat(2, 68px);
+    width: auto;
+    height: auto;
+    padding: 0;
+  }
+  .zen-photo {
+    max-height: 44dvh;
   }
   .bottle-colors {
     grid-template-columns: repeat(3, 1fr);
