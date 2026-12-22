@@ -17,6 +17,7 @@ import {
   rebuild,
   removePartAt,
   stepMachine,
+  turnPartAt,
   type Machine,
   type MachineParts,
   type PartKind,
@@ -212,6 +213,14 @@ export class MachineView {
       buzz();
       return false;
     }
+    // 點一下風扇或彈簧床：換方向
+    if (this.build && turnPartAt(m, x, y)) {
+      rebuild(m);
+      audioManager.pop();
+      buzz();
+      this.callbacks.onChange(m.planks.length);
+      return false;
+    }
     if (this.build && this.tool !== "plank" && this.tool !== "erase") {
       if (this.tool === "dyer") this.dye = (this.dye % DYES.length) + 1;
       if (addPart(m, this.tool, x, y, this.dye || 1)) {
@@ -381,7 +390,7 @@ export class MachineView {
 
     ctx.setTransform(this.dpr * k, 0, 0, this.dpr * k, this.dpr * ox, this.dpr * oy);
     drawBoard(ctx);
-    drawPartsBack(ctx, m.parts);
+    drawPartsBack(ctx, m.parts, t);
 
     const dirty = m.dirty;
     if (!regionIsEmpty(dirty) && this.sandCtx) {
@@ -406,7 +415,7 @@ export class MachineView {
       if (this.drag?.old?.index === i && this.drag.old.plank === p) drawPlank(ctx, p, true);
       else drawPlank(ctx, p);
     });
-    drawPartsFront(ctx, m.parts, { wheels: m.wheels, buckets: m.buckets, gates: this.gates, pouring: m.pouring, t });
+    drawPartsFront(ctx, m.parts, { wheels: m.wheels, buckets: m.buckets, gates: this.gates, pouring: m.pouring, squash: Math.max(0, 1 - (m.tick - m.bounced) / 10), t });
 
     if (this.hintLeft > 0) {
       ctx.save();

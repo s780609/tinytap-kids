@@ -8,14 +8,15 @@ import { toneVars } from "@/components/ui/tones";
 import { audioManager } from "@/lib/audio/AudioManager";
 import { useSettings } from "@/lib/settings/SettingsContext";
 import { buzz } from "@/lib/utils/haptics";
+import BottleGame from "./sand/BottleGame";
 import MachineGame from "./sand/MachineGame";
 import { Sandbox } from "./sand/sandbox";
 import ToolIcon from "./sand/ToolIcon";
 import { TOOL_GROUPS, type SandTool, type ToolGroup } from "./sand/tools";
 
-type Mode = "free" | "machine";
+type Mode = "free" | "machine" | "bottle";
 
-/** 玩沙沙：自由玩沙，或是畫木板的沙子機關 */
+/** 玩沙沙：自由玩沙、畫木板的沙子機關、彩色沙瓶 */
 export default function SandGame() {
   const { settings } = useSettings();
   const [mode, setMode] = useState<Mode>("free");
@@ -38,14 +39,16 @@ export default function SandGame() {
       options={[
         { value: "free", label: "玩沙" },
         { value: "machine", label: "機關" },
+        { value: "bottle", label: "沙瓶" },
       ]}
     />
   );
-  // 去玩機關時沙盤只是藏起來，回來城堡還在
+  // 去玩別的時沙盤只是藏起來，回來城堡還在
   return (
     <>
       <FreeSand modeSwitch={modeSwitch} active={mode === "free"} />
       {mode === "machine" && <MachineGame modeSwitch={modeSwitch} />}
+      {mode === "bottle" && <BottleGame modeSwitch={modeSwitch} />}
     </>
   );
 }

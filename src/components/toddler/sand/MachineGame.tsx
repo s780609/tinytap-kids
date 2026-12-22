@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import HoldButton from "@/components/ui/HoldButton";
 import { Icon, Star } from "@/components/ui/icons";
 import { MenuShell, ResultCard, RoundButton, ToyButton } from "@/components/ui/kit";
@@ -12,6 +12,7 @@ import { freshBuild, loadBuild, loadStars, saveBuild, saveStars, totalStars, wit
 import { buzz } from "@/lib/utils/haptics";
 import { BoardThumb, PartIcon } from "./MachineArt";
 import { MachineView, type BuildTool, type MachineCallbacks } from "./machineView";
+import { usePlayCanvas } from "./usePlayCanvas";
 
 /** 比三顆星多給幾條木板，畫錯了也有得補 */
 const SPARE_PLANKS = 3;
@@ -21,6 +22,9 @@ const BUILD_TOOLS: { id: BuildTool; label: string }[] = [
   { id: "wheel", label: "水車" },
   { id: "bucket", label: "桶子" },
   { id: "dyer", label: "染色圈" },
+  { id: "pad", label: "彈簧床" },
+  { id: "fan", label: "風扇" },
+  { id: "portal", label: "傳送門" },
   { id: "erase", label: "拿掉" },
 ];
 
@@ -102,65 +106,11 @@ export default function MachineGame({ modeSwitch }: { modeSwitch: ReactNode }) {
 }
 
 /** 盤面的畫布；start 只在一開始用 */
-function useMachine(start: () => { parts: MachineParts; planks: Plank[] }, options: { maxPlanks: number; build: boolean }, callbacks: MachineCallbacks) {
-  const wrapperRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const viewRef = useRef<MachineView | null>(null);
-  const latest = useRef({ start, options, callbacks });
-  useEffect(() => {
-    latest.current.callbacks = callbacks;
-  });
-
-  useEffect(() => {
-    const wrapper = wrapperRef.current;
-    if (!wrapper || !canvasRef.current) return;
-    const { start, options } = latest.current;
+const useMachine = (start: () => { parts: MachineParts; planks: Plank[] }, options: { maxPlanks: number; build: boolean }, callbacks: MachineCallbacks) =>
+  usePlayCanvas<MachineView, MachineCallbacks>((canvas, latest) => {
     const { parts, planks } = start();
-    const view = new MachineView(
-      canvasRef.current,
-      {
-        onChange: (n) => latest.current.callbacks.onChange(n),
-        onWin: (n) => latest.current.callbacks.onWin(n),
-      },
-      parts,
-      planks,
-      options
-    );
-    viewRef.current = view;
-    const measure = () => view.resize(wrapper.clientWidth, wrapper.clientHeight);
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(wrapper);
-    return () => {
-      ro.disconnect();
-      view.dispose();
-      viewRef.current = null;
-    };
-  }, []);
-
-  const pos = (e: React.PointerEvent<HTMLCanvasElement>): [number, number] => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    return [e.clientX - rect.left, e.clientY - rect.top];
-  };
-  const board = (
-    <div ref={wrapperRef} className="absolute inset-0">
-      <canvas
-        ref={canvasRef}
-        className="absolute inset-0 w-full h-full"
-        style={{ touchAction: "none" }}
-        onPointerDown={(e) => {
-          audioManager.init();
-          if (viewRef.current?.down(e.pointerId, ...pos(e))) e.currentTarget.setPointerCapture(e.pointerId);
-        }}
-        onPointerMove={(e) => viewRef.current?.move(e.pointerId, ...pos(e))}
-        onPointerUp={(e) => viewRef.current?.up(e.pointerId)}
-        onPointerCancel={(e) => viewRef.current?.up(e.pointerId, true)}
-        onContextMenu={(e) => e.preventDefault()}
-      />
-    </div>
-  );
-  return { board, viewRef };
-}
+    return new MachineView(canvas, { onChange: (n) => latest().onChange(n), onWin: (n) => latest().onWin(n) }, parts, planks, options);
+  }, callbacks);
 
 function LevelPlay({
   level,
@@ -271,9 +221,21 @@ function BuildPlay({ onMenu }: { onMenu: () => void }) {
         {board}
         <div className="machine-title">自己蓋</div>
         <RoundButton label="選關卡" icon="grid" className="sandbox-reset" onClick={onMenu} />
+        <HoldButton
+          onHold={() => {
+            viewRef.current?.replace(freshBuild());
+            audioManager.whoosh();
+          }}
+          label="按住換一個新的機關"
+          hint="按住重來"
+          hintSide="left"
+          className="machine-fresh"
+        >
+          <Icon name="restart" size={26} />
+        </HoldButton>
       </div>
       <div className="sandbox-bar">
-        <div className="sandbox-tools">
+        <div className="sandbox-tools build-tools">
           {BUILD_TOOLS.map((t) => (
             <button
               key={t.id}
@@ -287,22 +249,10 @@ function BuildPlay({ onMenu }: { onMenu: () => void }) {
                 buzz();
               }}
             >
-              {t.id === "erase" ? <Icon name="trash" size={34} /> : <PartIcon id={t.id} />}
+              {t.id === "erase" ? <Icon name="trash" size={30} /> : <PartIcon id={t.id} size={36} />}
               <span>{t.label}</span>
             </button>
           ))}
-          <HoldButton
-            onHold={() => {
-              viewRef.current?.replace(freshBuild());
-              audioManager.whoosh();
-            }}
-            label="按住換一個新的機關"
-            hint="按住重來"
-            hintSide="left"
-            className="machine-fresh"
-          >
-            <Icon name="restart" size={26} />
-          </HoldButton>
         </div>
       </div>
     </div>

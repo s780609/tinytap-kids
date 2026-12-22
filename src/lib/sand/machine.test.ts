@@ -13,6 +13,7 @@ import {
   PLANK_MAX,
   plankAt,
   removePartAt,
+  turnPartAt,
   starsFor,
   stepMachine,
   WHEEL_GOAL,
@@ -85,6 +86,62 @@ test("沙落在哪一邊，水車就往哪一邊轉", () => {
   assert.ok(spin(70).speed > 0);
   assert.ok(spin(50).speed < 0);
   assert.equal(WHEEL_GOAL > 0, true);
+});
+
+test("彈簧床把沙彈過高牆，方向照著 dir", () => {
+  const land = (dir: number) => {
+    const m = createMachine({ hoppers: [{ x: 60 }], buckets: [], pads: [{ x: 60, y: 130, w: 24, dir }] });
+    run(m, 3);
+    const up = m.grains.filter((p) => p.vy < 0);
+    assert.ok(up.length > 20);
+    return up.reduce((a, p) => a + p.x, 0) / up.length;
+  };
+  assert.ok(land(1) > 68);
+  assert.ok(land(-1) < 52);
+  assert.ok(Math.abs(land(0) - 60) < 3);
+});
+
+test("風扇把沙吹向旁邊，木板擋得住風", () => {
+  const parts: MachineParts = { hoppers: [{ x: 50 }], buckets: [{ x: 84, y: 146, w: 40, h: 24 }], fans: [{ x: 10, y: 90, dir: 1, len: 60 }] };
+  assert.ok(run(createMachine(parts), 20).won);
+  assert.ok(!run(createMachine(parts, [{ x1: 30, y1: 80, x2: 30, y2: 100 }]), 20).won);
+});
+
+test("沙掉進傳送門會從另一邊出來，一粒都不會漏掉", () => {
+  const m = createMachine({ hoppers: [{ x: 30 }], buckets: [{ x: 90, y: 146, w: 34, h: 24 }], portals: [{ x: 30, y: 100, x2: 90, y2: 50, w: 26 }] });
+  const rand = seeded(5);
+  for (let i = 0; i < 600 && !m.won; i++) {
+    stepMachine(m, rand);
+    for (let r = 112; r < BOARD_ROWS; r++) for (let c = 0; c < 60; c++) assert.equal(m.grid.cells[r * BOARD_COLS + c], EMPTY);
+  }
+  assert.ok(m.won);
+});
+
+test("自己蓋：新零件放得下、點一下換方向、傳送門再點是搬出口", () => {
+  const { parts } = freshBuild();
+  const m = createMachine(parts);
+  assert.ok(addPart(m, "fan", 12, 100));
+  assert.equal(parts.fans![0].dir, 1);
+  assert.ok(turnPartAt(m, 12, 100));
+  assert.equal(parts.fans![0].dir, -1);
+  assert.ok(addPart(m, "pad", 50, 136));
+  for (const dir of [-1, 0, 1]) {
+    assert.ok(turnPartAt(m, 50, 136));
+    assert.equal(parts.pads![0].dir, dir);
+  }
+  assert.ok(addPart(m, "portal", 60, 60));
+  assert.ok(addPart(m, "portal", 100, 40));
+  assert.equal(parts.portals!.length, 1);
+  assert.deepEqual([parts.portals![0].x, parts.portals![0].x2, parts.portals![0].y2], [60, 100, 40]);
+  assert.equal(turnPartAt(m, 60, 60), false);
+  assert.ok(removePartAt(m, 100, 40));
+  assert.equal(parts.portals!.length, 0);
+  assert.deepEqual(parseBuild(JSON.stringify({ parts, planks: [] })).parts, parts);
+});
+
+test("以前存的機關沒有新零件，照樣打得開", () => {
+  const old = { parts: { hoppers: [{ x: 33 }], buckets: [], wheels: [], dyers: [] }, planks: [] };
+  assert.equal(parseBuild(JSON.stringify(old)).parts.hoppers[0].x, 33);
 });
 
 test("沙會從盤面底下流走，倒再久也不會塞滿", () => {

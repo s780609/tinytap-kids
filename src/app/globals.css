@@ -943,9 +943,68 @@ body {
 .machine .sandbox-tool:disabled {
   opacity: 0.45;
 }
+/* 彩色沙瓶：顏色、第一次的提示、做好的架子 */
+.bottle-colors {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  width: 100%;
+  max-width: 480px;
+}
+.bottle-colors button {
+  height: 44px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  box-shadow: inset 0 0 0 2px rgb(30 47 92 / 0.18);
+  cursor: pointer;
+}
+.bottle-colors .bottle-stick {
+  background: #fff;
+}
+.bottle-colors button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 4px #1e2f5c, inset 0 0 0 7px #fff;
+}
+.bottle-hint {
+  position: absolute;
+  left: 50%;
+  top: 58%;
+  transform: translate(-50%, -50%);
+  padding: 8px 18px;
+  border-radius: 20px;
+  background: rgb(255 255 255 / 0.92);
+  font-size: 18px;
+  font-weight: 900;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.bottle-shelf {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 14px 0;
+}
+.bottle-shelf button {
+  padding: 0 8px;
+  border-bottom: 10px solid #d9a36c;
+  cursor: pointer;
+}
+.bottle-big {
+  width: min(220px, 44dvh);
+  margin-inline: auto;
+}
 .machine-fresh {
-  align-self: center;
-  flex-shrink: 0;
+  position: absolute !important;
+  top: calc(80px + var(--sat));
+  right: calc(12px + var(--sar));
+}
+.machine .build-tools {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+.machine .build-tools .sandbox-tool {
+  max-width: none;
+  height: 60px;
+  margin: 0;
 }
 .sandbox-bar {
   display: flex;
@@ -1032,6 +1091,20 @@ body {
   .machine .sandbox-tools {
     grid-auto-rows: 70px;
     justify-content: center;
+  }
+  .machine .build-tools {
+    grid-template-columns: repeat(2, 68px);
+    grid-auto-rows: 64px;
+  }
+  .machine-fresh {
+    right: 12px;
+  }
+  .bottle-colors {
+    grid-template-columns: repeat(3, 1fr);
+    width: 142px;
+  }
+  .bottle-colors button {
+    height: 36px;
   }
   /* 盤面在正中間，關卡名稱放到返回鍵下面 */
   .machine-title {

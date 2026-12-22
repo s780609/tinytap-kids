@@ -13,7 +13,7 @@ export interface Build {
 
 /** 第一次「自己蓋」時的樣子：一個桶子和一條木板，馬上看得到沙在跑 */
 export const freshBuild = (): Build => ({
-  parts: { hoppers: [{ x: 40 }], buckets: [{ x: 86, y: 140, w: 28, h: 22 }], wheels: [], dyers: [] },
+  parts: { hoppers: [{ x: 40 }], buckets: [{ x: 86, y: 140, w: 28, h: 22 }], wheels: [], dyers: [], pads: [], fans: [], portals: [] },
   planks: [{ x1: 28, y1: 56, x2: 74, y2: 82 }],
 });
 
@@ -47,13 +47,16 @@ export function parseBuild(raw: string | null): Build {
   try {
     const data: unknown = JSON.parse(raw ?? "null");
     if (!isObject(data) || !isObject(data.parts) || !Array.isArray(data.planks)) return freshBuild();
-    const { hoppers, buckets, wheels, dyers } = data.parts;
+    const { hoppers, buckets, wheels, dyers, pads, fans, portals } = data.parts;
     /** 每一項的欄位都要是盤面裡的數字 */
     const list = <T>(v: unknown, keys: string[], limit: number): T[] => {
       if (!Array.isArray(v) || v.length > limit) throw new Error("bad list");
       for (const o of v) {
         if (!isObject(o)) throw new Error("bad item");
-        for (const k of keys) if (!inside(o[k], k.startsWith("y") ? BOARD_ROWS : BOARD_COLS)) throw new Error("bad number");
+        for (const k of keys) {
+          const ok = k === "dir" ? o[k] === -1 || o[k] === 0 || o[k] === 1 : inside(o[k], k.startsWith("y") ? BOARD_ROWS : BOARD_COLS);
+          if (!ok) throw new Error("bad number");
+        }
       }
       return v as T[];
     };
@@ -63,6 +66,10 @@ export function parseBuild(raw: string | null): Build {
         buckets: list(buckets, ["x", "y", "w", "h"], PART_LIMIT.bucket),
         wheels: list(wheels, ["x", "y", "r"], PART_LIMIT.wheel),
         dyers: list(dyers, ["x", "y", "w", "dye"], PART_LIMIT.dyer),
+        // 後來才有的零件：以前存的機關沒有這幾項
+        pads: list(pads ?? [], ["x", "y", "w", "dir"], PART_LIMIT.pad),
+        fans: list(fans ?? [], ["x", "y", "dir", "len"], PART_LIMIT.fan),
+        portals: list(portals ?? [], ["x", "y", "x2", "y2", "w"], PART_LIMIT.portal),
       },
       planks: list(data.planks, ["x1", "y1", "x2", "y2"], BUILD_PLANKS),
     };

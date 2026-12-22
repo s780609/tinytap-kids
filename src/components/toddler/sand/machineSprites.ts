@@ -1,21 +1,25 @@
 /**
- * 沙子機關的圖：盤面、木板、水車、桶子、染色圈、倒沙的漏斗。
+ * 沙子機關的圖：盤面、木板、水車、桶子、染色圈、彈簧床、風扇、傳送門、倒沙的漏斗。
  * 呼叫前 ctx 已經平移、縮放成「一格 = 1」，所以座標直接用盤面的格子。
  */
 import {
   BOARD_COLS,
   BOARD_ROWS,
   bucketRect,
+  FAN_HALF,
   HOPPER_MOUTH,
   wheelBlades,
   WHEEL_GOAL,
   type Bucket,
   type BucketState,
   type Dyer,
+  type Fan,
   type Gate,
   type Hopper,
   type MachineParts,
+  type Pad,
   type Plank,
+  type Portal,
   type Wheel,
   type WheelState,
 } from "@/lib/sand/machine";
@@ -221,6 +225,126 @@ function drawDyer(ctx: Ctx, d: Dyer, front: boolean) {
   }
 }
 
+/** 彈簧床：squash 是剛彈過沙的程度（0～1），床面會往下沉一點。底座的箭頭是會往哪邊彈 */
+function drawPad(ctx: Ctx, d: Pad, squash: number) {
+  const half = Math.floor(d.w / 2) + 0.5;
+  const y = d.y + squash;
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 1.2;
+  ctx.fillStyle = "#FFFFFF";
+  ctx.beginPath();
+  ctx.roundRect(d.x - half + 1, d.y + 5.5, half * 2 - 2, 3.2, 1.6);
+  ctx.fill();
+  ctx.stroke();
+  // 兩邊的彈簧
+  for (const side of [-1, 1]) {
+    const x = d.x + side * (half - 3.5);
+    ctx.beginPath();
+    for (let k = 0; k <= 4; k++) ctx.lineTo(x + (k % 2 ? 1.8 : -1.8), y + 2 + ((d.y + 5.5 - y - 2) * k) / 4);
+    ctx.strokeStyle = "#FFD54F";
+    ctx.stroke();
+    ctx.strokeStyle = INK;
+  }
+  ctx.fillStyle = "#6BE08E";
+  ctx.beginPath();
+  ctx.roundRect(d.x - half, y - 0.3, half * 2, 2.8, 1.4);
+  ctx.fill();
+  ctx.stroke();
+  // 床面上方一個小箭頭，斜斜指向會彈去的地方
+  ctx.save();
+  ctx.translate(d.x + d.dir * 2, d.y - 5);
+  ctx.rotate(d.dir * 0.6);
+  ctx.strokeStyle = "rgba(255,255,255,0.8)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(0, 2.5);
+  ctx.lineTo(0, -3);
+  ctx.moveTo(-2.6, -0.6);
+  ctx.lineTo(0, -3.2);
+  ctx.lineTo(2.6, -0.6);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** 風扇吹出來的風：一條一條往前跑的白線 */
+function drawWind(ctx: Ctx, f: Fan, t: number) {
+  ctx.lineCap = "round";
+  ctx.lineWidth = 1.1;
+  for (let k = 0; k < 7; k++) {
+    const y = f.y - FAN_HALF + 1.5 + ((k * 5) % 13);
+    const go = (t * 34 + k * 17) % f.len;
+    const fade = Math.sin((go / f.len) * Math.PI);
+    const x = f.x + f.dir * (FAN_HALF + go);
+    ctx.strokeStyle = `rgba(255,255,255,${(0.45 * fade).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + f.dir * 6, y);
+    ctx.stroke();
+  }
+}
+
+function drawFan(ctx: Ctx, f: Fan, t: number) {
+  const s = FAN_HALF;
+  ctx.fillStyle = INK;
+  ctx.beginPath();
+  ctx.roundRect(f.x - s - 0.7, f.y - s - 0.7, s * 2 + 1.4, s * 2 + 1.4, 4);
+  ctx.fill();
+  ctx.fillStyle = "#8FD8FF";
+  ctx.beginPath();
+  ctx.roundRect(f.x - s + 0.4, f.y - s + 0.4, s * 2 - 0.8, s * 2 - 0.8, 3.2);
+  ctx.fill();
+  dot(ctx, f.x, f.y, 5.4, "#F4FBFF");
+  ctx.fillStyle = "#FF8A4C";
+  for (let k = 0; k < 3; k++) {
+    const a = t * 11 * f.dir + (k * Math.PI * 2) / 3;
+    ctx.beginPath();
+    ctx.ellipse(f.x + Math.cos(a) * 2.7, f.y + Math.sin(a) * 2.7, 2.7, 1.5, a, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  dot(ctx, f.x, f.y, 1.3, INK);
+  // 出風口的箭頭
+  const x = f.x + f.dir * (s + 1);
+  ctx.fillStyle = "#FFD54F";
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 0.8;
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(x, f.y - 3.4);
+  ctx.lineTo(x + f.dir * 3.6, f.y);
+  ctx.lineTo(x, f.y + 3.4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+}
+
+/** 傳送門：入口是紫色、箭頭往裡；出口是黃色。前後兩半，沙看起來才像掉進洞裡 */
+function drawPortal(ctx: Ctx, d: Portal, front: boolean, t: number) {
+  for (const [x, y, color, glow] of [[d.x, d.y, "#B06BFF", "#5A2D9C"], [d.x2, d.y2, "#FFC531", "#A8690A"]] as const) {
+    if (!front) {
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.ellipse(x, y, d.w / 2, 3.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,0.6)";
+      ctx.lineWidth = 0.7;
+      const k = 0.35 + 0.35 * Math.abs(Math.sin(t * 2 + (y === d.y ? 0 : 1)));
+      ctx.beginPath();
+      ctx.ellipse(x, y, (d.w / 2) * k, 3.2 * k, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    for (const [width, stroke] of [[3.4, INK], [2.1, color]] as const) {
+      ctx.lineCap = "butt";
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.ellipse(x, y, d.w / 2 + 0.6, 4, 0, front ? 0 : Math.PI, front ? Math.PI : Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+}
+
 /** 上面倒沙的大漏斗 */
 function drawHopper(ctx: Ctx, h: Hopper, pouring: boolean) {
   const color = dyeColor(h.dye);
@@ -251,6 +375,8 @@ export interface PartsLook {
   /** 每一扇門打開多少（0～1） */
   gates: readonly number[];
   pouring: boolean;
+  /** 彈簧床剛彈過沙的程度（0～1） */
+  squash: number;
   t: number;
 }
 
@@ -260,13 +386,16 @@ export const restingLook = (parts: MachineParts): PartsLook => ({
   buckets: parts.buckets.map(() => ({ fill: 0, done: false })),
   gates: (parts.gates ?? []).map(() => 0),
   pouring: true,
+  squash: 0,
   t: 0,
 });
 
 /** 畫在沙後面的零件 */
-export function drawPartsBack(ctx: Ctx, parts: MachineParts) {
+export function drawPartsBack(ctx: Ctx, parts: MachineParts, t = 0) {
   parts.buckets.forEach((b) => drawBucketBack(ctx, b));
   parts.dyers?.forEach((d) => drawDyer(ctx, d, false));
+  parts.portals?.forEach((d) => drawPortal(ctx, d, false, t));
+  parts.fans?.forEach((f) => drawWind(ctx, f, t));
 }
 
 /** 畫在沙前面的零件 */
@@ -276,5 +405,8 @@ export function drawPartsFront(ctx: Ctx, parts: MachineParts, look: PartsLook) {
   parts.wheels?.forEach((w, i) => drawWheel(ctx, w, look.wheels[i]));
   parts.buckets.forEach((b, i) => drawBucketFront(ctx, b, look.buckets[i], look.t));
   parts.dyers?.forEach((d) => drawDyer(ctx, d, true));
+  parts.portals?.forEach((d) => drawPortal(ctx, d, true, look.t));
+  parts.pads?.forEach((d) => drawPad(ctx, d, look.squash));
+  parts.fans?.forEach((f) => drawFan(ctx, f, look.t));
   parts.hoppers.forEach((h) => drawHopper(ctx, h, look.pouring));
 }
