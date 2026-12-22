@@ -4170,10 +4170,10 @@ body {
 }
 .home-who {
   flex: 1 1 0;
-  min-height: 170px;
+  min-height: 148px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 .home-who > h2 {
   align-self: flex-start;
@@ -5018,5 +5018,313 @@ body {
     width: 56px;
     height: 72px;
     border-radius: 18px 0 0 18px;
+  }
+}
+
+/* 生日派對：上面戳氣球、下面做蛋糕，兩個人一起玩 */
+.party {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template: "room" minmax(0, 1fr) "tray" auto / minmax(0, 1fr);
+  background: #e9dfff;
+  touch-action: none;
+}
+.party-room {
+  grid-area: room;
+  position: relative;
+  min-height: 0;
+  container-type: size;
+}
+.party-wall {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, #dccfff 0 7px, transparent 8px) 0 0 / 56px 56px;
+}
+.party-head {
+  position: absolute;
+  z-index: 6;
+  left: calc(var(--sal) + 80px);
+  right: calc(var(--sar) + 12px);
+  top: calc(var(--sat) + 12px);
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  font-size: 1.5rem;
+  font-weight: 900;
+  line-height: 1.2;
+  transition: color 0.4s;
+}
+.party[data-dark] .party-head {
+  color: #fff;
+}
+.party-flags {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--sat) + 72px);
+  height: 84px;
+  width: 100%;
+  pointer-events: none;
+}
+.party-flag {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  animation: party-flag 0.5s cubic-bezier(0.3, 1.6, 0.6, 1);
+}
+@keyframes party-flag {
+  from {
+    transform: scale(0) rotate(-40deg);
+  }
+}
+.party-table {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 23cqh;
+  background: #f5b9d0;
+  border-top: 6px solid #fff;
+}
+.party-pals {
+  position: absolute;
+  left: 50%;
+  bottom: 21cqh;
+  width: min(104cqw, 74cqh);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: none;
+}
+.party-pals > div {
+  width: 34%;
+  margin: 0 -1%;
+}
+.party-pals > div:nth-child(2) {
+  width: 42%;
+  position: relative;
+  z-index: 1;
+}
+.party[data-phase="sing"] .party-pals > div {
+  animation: party-sway 0.72s ease-in-out infinite alternate;
+  transform-origin: 50% 100%;
+}
+.party[data-phase="sing"] .party-pals > div:nth-child(2) {
+  animation-direction: alternate-reverse;
+}
+@keyframes party-sway {
+  from {
+    transform: rotate(-5deg);
+  }
+  to {
+    transform: rotate(5deg);
+  }
+}
+.party[data-phase="yay"] .party-pals > div {
+  animation: feed-joy 0.35s ease-in-out infinite alternate;
+  transform-origin: 50% 100%;
+}
+.party-balloon {
+  position: absolute;
+  top: 100%;
+  width: clamp(84px, 13vmax, 112px);
+  margin-left: calc(clamp(84px, 13vmax, 112px) / -2);
+  touch-action: none;
+  animation: party-rise linear both;
+}
+.party-balloon > svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.party-balloon[data-popped] {
+  animation-play-state: paused;
+  pointer-events: none;
+}
+.party-burst {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: party-burst 0.35s ease-out both;
+}
+@keyframes party-burst {
+  from {
+    transform: scale(0.4);
+  }
+  to {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+@keyframes party-rise {
+  to {
+    transform: translateY(calc(-100cqh - 190px));
+  }
+}
+.party-night {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 78%, rgb(60 40 90 / 0.25), rgb(24 22 66 / 0.86) 62%);
+  opacity: 0;
+  transition: opacity 0.7s;
+  pointer-events: none;
+}
+.party[data-dark] .party-night {
+  opacity: 1;
+}
+.party-cake {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  bottom: 3cqh;
+  width: min(74cqw, 47cqh);
+  aspect-ratio: 240 / 210;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.party-cake > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.party-flame {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: party-flame 0.42s ease-in-out infinite alternate;
+}
+.party-flame[data-weak] {
+  animation-duration: 0.12s;
+}
+@keyframes party-flame {
+  from {
+    transform: scale(0.92, 1) rotate(-4deg);
+  }
+  to {
+    transform: scale(1.06, 1.14) rotate(5deg);
+  }
+}
+.party-smoke {
+  animation: party-smoke 1.4s ease-out both;
+}
+@keyframes party-smoke {
+  from {
+    opacity: 0.8;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-34px);
+  }
+}
+.party-hint {
+  animation: party-hint 0.8s ease-in-out infinite alternate;
+}
+@keyframes party-hint {
+  from {
+    opacity: 0.35;
+  }
+}
+/* 吹蠟燭、灑彩帶的時候整個畫面都可以點 */
+.party-tap {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+.party-tray {
+  grid-area: tray;
+  position: relative;
+  z-index: 10;
+  min-height: 132px;
+  padding: 10px 14px calc(12px + var(--sab));
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  border-radius: 28px 28px 0 0;
+  background: #fff;
+  transition: background 0.5s;
+}
+.party[data-dark] .party-tray {
+  background: #2b2a63;
+}
+.party-choice {
+  width: clamp(92px, 27vw, 116px);
+  aspect-ratio: 1;
+}
+.party-wait {
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.3rem;
+  font-weight: 900;
+}
+.party-wait > svg {
+  width: 64px;
+  overflow: visible;
+}
+.party-confetti {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  overflow: hidden;
+  pointer-events: none;
+}
+.party-confetti > i {
+  position: absolute;
+  top: -30px;
+  width: 12px;
+  height: 20px;
+  border-radius: 3px;
+  animation: party-confetti 2.6s linear infinite;
+}
+@keyframes party-confetti {
+  to {
+    transform: translateY(calc(100dvh + 60px)) rotate(720deg);
+  }
+}
+@media (orientation: landscape) {
+  .party {
+    grid-template: "room tray" minmax(0, 1fr) / minmax(0, 1fr) auto;
+  }
+  .party-flags {
+    top: calc(var(--sat) + 6px);
+    left: 34%;
+    width: 64%;
+    height: 72px;
+  }
+  .party-table {
+    height: 15cqh;
+  }
+  .party-pals {
+    left: 32%;
+    bottom: 13cqh;
+    width: min(62cqw, 118cqh);
+  }
+  .party-cake {
+    left: 74%;
+    width: min(44cqw, 74cqh);
+  }
+  .party-night {
+    background: radial-gradient(circle at 66% 70%, rgb(60 40 90 / 0.2), rgb(24 22 66 / 0.72) 80%);
+  }
+  .party-tray {
+    min-height: 0;
+    min-width: calc(136px + var(--sar));
+    padding: calc(8px + var(--sat)) calc(12px + var(--sar)) calc(8px + var(--sab)) 12px;
+    flex-direction: column;
+    align-items: center;
+    border-radius: 28px 0 0 28px;
+  }
+  .party-choice {
+    width: min(112px, 28dvh);
+  }
+  .party-wait {
+    flex-direction: column;
+    width: 112px;
+    text-align: center;
   }
 }

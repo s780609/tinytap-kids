@@ -68,6 +68,26 @@ export const sisterSfx = {
   towel() {
     play("towel", 170, (ctx, out) => hiss(ctx, out, { filter: "lowpass", from: 1400, to: 700, dur: 0.16, vol: 0.34 }));
   },
+  /** 氣球破掉 */
+  pop() {
+    play("balloonPop", 60, (ctx, out) => {
+      hiss(ctx, out, { filter: "bandpass", from: 2600, to: 900, q: 0.8, dur: 0.09, vol: 0.5 });
+      tone(ctx, out, { from: 420, to: 150, dur: 0.09, vol: 0.3 });
+    });
+  },
+  /** 吹一口氣 */
+  puff() {
+    play("puff", 120, (ctx, out) => hiss(ctx, out, { filter: "bandpass", from: 700, to: 1500, q: 0.9, dur: 0.3, vol: 0.4 }));
+  },
+  /** 音樂盒的一個音（生日歌） */
+  chime(midi: number, dur: number) {
+    play("chime", 0, (ctx, out) => {
+      const f = 440 * 2 ** ((midi - 69) / 12);
+      tone(ctx, out, { type: "triangle", from: f, dur: dur + 0.25, vol: 0.3 });
+      tone(ctx, out, { from: f * 2, dur: dur * 0.7 + 0.1, vol: 0.12 });
+      tone(ctx, out, { from: f / 2, dur: dur + 0.1, vol: 0.12 });
+    });
+  },
   cough() {
     play("cough", 400, (ctx, out) => {
       for (const at of [0, 0.32]) {

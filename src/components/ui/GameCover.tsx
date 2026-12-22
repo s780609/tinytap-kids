@@ -9,6 +9,7 @@ import { ToolOn, BandaidOn } from "@/components/sisters/ClinicArt";
 import { FoodPicture } from "@/components/sisters/FoodArt";
 import { SpotArt, TubFront } from "@/components/sisters/BathArt";
 import { wearOf } from "@/components/sisters/DressArt";
+import { Cake } from "@/components/sisters/PartyArt";
 import { PalBody } from "@/components/sisters/PalArt";
 import { DINO_STYLE } from "@/lib/hatch/hatch";
 
@@ -670,6 +671,29 @@ function Dress() {
   );
 }
 
+/** 這張卡片直拿時是寬的、會裁掉上下，重點都放在中間一條 */
+function Party() {
+  return (
+    <>
+      <Bg fill="#D9CCFF" />
+      <path d="M0 20q80 30 160 0" fill="none" stroke="#8465E8" strokeWidth="2.5" />
+      {[14, 46, 80, 114, 146].map((x, i) => (
+        <path key={x} d={`M${x - 9} ${i === 2 ? 34 : i % 4 ? 30 : 24}h18l-9 18z`} fill={["#F2545B", "#FFCA3A", "#38B36A", "#3D8BFD", "#F0629B"][i]} />
+      ))}
+      <At x={2} y={62} s={0.27}>
+        <PalBody id="rabbit" mouth="laugh" eyes="happy" />
+      </At>
+      <At x={104} y={62} s={0.27}>
+        <PalBody id="bear" mouth="laugh" eyes="happy" />
+      </At>
+      <rect y="108" width="160" height="52" fill="#F5B9D0" />
+      <At x={42} y={50} s={0.32}>
+        <Cake sponge={0} cream={1} fruits={[0, 0, 0, 0, 0]} candles={[0, 1, 2]} flames={[1, 1, 1]} age={3} />
+      </At>
+    </>
+  );
+}
+
 function Clinic() {
   return (
     <>
@@ -693,6 +717,7 @@ const COVERS: Record<string, () => ReactNode> = {
   "/sisters/bath": Bath,
   "/sisters/clinic": Clinic,
   "/sisters/dress": Dress,
+  "/sisters/party": Party,
   "/baby/balloons": Balloons,
   "/baby/piano": Piano,
   "/baby/animals": AnimalKeys,
