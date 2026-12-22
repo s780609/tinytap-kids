@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readdirSync } from "node:fs";
-import { GAMES, MODES, gamesOf, isGameMode } from "./games.ts";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { GAMES, MODES, gamesOf, isGameMode, pickRandomGame } from "./games.ts";
 
 const APP = new URL("../../app/", import.meta.url);
 
@@ -32,4 +32,19 @@ test("isGameMode", () => {
   assert.ok(isGameMode("toddler"));
   assert.ok(!isGameMode("ask"));
   assert.ok(!isGameMode(undefined));
+});
+
+test("每個遊戲都有畫封面", () => {
+  const src = readFileSync(new URL("../../components/ui/GameCover.tsx", import.meta.url), "utf8");
+  for (const x of GAMES) assert.ok(src.includes(`"${x.path}":`), `${x.title} 沒有封面`);
+});
+
+test("隨便玩不會挑到剛玩過的，也不會跑到別的模式", () => {
+  const last = "/toddler/racing";
+  for (let i = 0; i <= 20; i++) {
+    const x = pickRandomGame("toddler", last, i / 20);
+    assert.equal(x.mode, "toddler");
+    assert.notEqual(x.path, last);
+  }
+  assert.equal(pickRandomGame("baby", null, 0).path, gamesOf("baby")[0].path);
 });

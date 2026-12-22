@@ -1,15 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Nunito } from "next/font/google";
 import "./globals.css";
 import { SettingsProvider } from "@/lib/settings/SettingsContext";
 import TimerOverlay from "@/components/ui/TimerOverlay";
 import RegisterSW from "@/components/ui/RegisterSW";
-
-const nunito = Nunito({
-  variable: "--font-nunito",
-  subsets: ["latin"],
-  weight: ["400", "600", "700", "800", "900"],
-});
+import KeepAwake from "@/components/ui/KeepAwake";
 
 export const metadata: Metadata = {
   title: "TinyTap 兒童樂園",
@@ -26,11 +20,13 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#FF69B4",
+  themeColor: "#8ED1FF",
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
+  // 畫面鋪滿到瀏海與手勢列底下，HUD 再用 --sat／--sab 等變數往內推
+  viewportFit: "cover",
 };
 
 export default function RootLayout({
@@ -39,15 +35,17 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="zh-TW" className={`${nunito.variable} h-full`}>
+    <html lang="zh-TW" className="h-full">
       <head>
         <link rel="icon" href="/icons/favicon.ico" />
         <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+        <link rel="preload" href="/fonts/tinytap-black.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
       </head>
-      <body className="min-h-full flex flex-col font-[var(--font-nunito)]">
+      <body className="min-h-full flex flex-col">
         <SettingsProvider>
           {children}
           <TimerOverlay />
+          <KeepAwake />
           <RegisterSW />
         </SettingsProvider>
       </body>

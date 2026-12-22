@@ -1,147 +1,115 @@
 "use client";
 
+import { useSyncExternalStore, type ReactNode } from "react";
 import { useSettings } from "@/lib/settings/SettingsContext";
-import { audioManager } from "@/lib/audio/AudioManager";
-import { DEFAULT_MODES, type AppSettings } from "@/lib/settings/storage";
+import type { AppSettings } from "@/lib/settings/storage";
+import { Segmented, Sheet, ToyButton } from "@/components/ui/kit";
+import VolumeSlider from "@/components/ui/VolumeSlider";
+import { askInstall, installState, subscribeInstall } from "@/lib/utils/install";
+import { buzz } from "@/lib/utils/haptics";
 
-const MODE_LABELS: Record<AppSettings["defaultMode"], string> = {
-  ask: "每次詢問",
-  baby: "寶寶模式（1歲）",
-  toddler: "幼兒模式（3歲）",
-  retro: "懷舊遊戲（大小孩／大人）",
-};
+const MODE_OPTIONS: { value: AppSettings["defaultMode"]; label: string }[] = [
+  { value: "ask", label: "上次玩的" },
+  { value: "baby", label: "寶寶" },
+  { value: "toddler", label: "幼兒" },
+  { value: "retro", label: "懷舊" },
+];
 
-interface ParentSettingsProps {
-  onClose: () => void;
+const MINUTES = [10, 15, 20, 30].map((m) => ({ value: m, label: `${m} 分` }));
+
+function Row({ title, note, children }: { title: string; note?: string; children?: ReactNode }) {
+  return (
+    <div className="flex items-center gap-4">
+      <div className="flex-1">
+        <h3 className="font-black">{title}</h3>
+        {note && <p className="text-sm opacity-70 text-pretty">{note}</p>}
+      </div>
+      {children}
+    </div>
+  );
 }
 
-export default function ParentSettings({ onClose }: ParentSettingsProps) {
+function Switch({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      onClick={() => onChange(!on)}
+      className={`shrink-0 w-16 h-10 rounded-full p-1 transition-colors ${on ? "bg-[#38B36A]" : "bg-ink/20"}`}
+    >
+      <span className={`block w-8 h-8 rounded-full bg-white shadow transition-transform ${on ? "translate-x-6" : ""}`} />
+    </button>
+  );
+}
+
+export default function ParentSettings({ onClose }: { onClose: () => void }) {
   const { settings, updateSettings } = useSettings();
+  const install = useSyncExternalStore(subscribeInstall, installState, () => "none" as const);
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/30 backdrop-blur-sm p-4">
-      <div className="bg-white rounded-3xl shadow-2xl p-6 w-full max-w-md max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="text-xl font-bold text-[#4A4A4A]">家長設定</h2>
-          <button
-            onClick={onClose}
-            className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center text-gray-500 text-xl active:scale-90 transition-transform"
-          >
-            &times;
-          </button>
-        </div>
+    <Sheet title="家長設定" onClose={onClose}>
+      <div className="flex flex-col gap-6">
+        <section className="flex flex-col gap-2">
+          <Row title="音量" />
+          <VolumeSlider />
+        </section>
 
-        {/* Default Mode */}
-        <div className="mb-6">
-          <label className="block text-sm font-semibold text-gray-600 mb-2">
-            預設模式
-          </label>
-          <div className="flex flex-col gap-2">
-            {DEFAULT_MODES.map((mode) => (
-              <button
-                key={mode}
-                onClick={() => updateSettings({ defaultMode: mode })}
-                className={`px-4 py-3 rounded-xl text-left font-medium transition-colors ${
-                  settings.defaultMode === mode
-                    ? "bg-[#FF69B4] text-white"
-                    : "bg-gray-100 text-gray-600"
-                }`}
-              >
-                {MODE_LABELS[mode]}
-              </button>
-            ))}
-          </div>
-        </div>
+        <section className="flex flex-col gap-2">
+          <Row title="打開時先看" note="固定停在某一區，就不會每次都要換" />
+          <Segmented
+            label="打開時先看"
+            options={MODE_OPTIONS}
+            value={settings.defaultMode}
+            onChange={(defaultMode) => updateSettings({ defaultMode })}
+          />
+        </section>
 
-        {/* Volume */}
-        <div className="mb-6">
-          <label className="block text-sm font-semibold text-gray-600 mb-2">
-            音量：{Math.round(settings.volume * 100)}%
-          </label>
-          <input
-            type="range"
-            min="0"
-            max="1"
-            step="0.05"
-            value={settings.volume}
-            onChange={(e) => {
-              const v = parseFloat(e.target.value);
-              updateSettings({ volume: v });
-              audioManager.setVolume(v);
-            }}
-            className="w-full h-3 rounded-full appearance-none cursor-pointer accent-[#FF69B4]"
-            style={{
-              background: `linear-gradient(to right, #FF69B4 ${settings.volume * 100}%, #E0E0E0 ${settings.volume * 100}%)`,
+        <section className="flex flex-col gap-2">
+          <Row title="休息提醒" note="時間到會蓋住畫面，請小朋友休息">
+            <Switch label="休息提醒" on={settings.timerEnabled} onChange={(timerEnabled) => updateSettings({ timerEnabled })} />
+          </Row>
+          {settings.timerEnabled && (
+            <Segmented
+              label="玩多久提醒"
+              options={MINUTES}
+              value={settings.timerMinutes}
+              onChange={(timerMinutes) => updateSettings({ timerMinutes })}
+            />
+          )}
+        </section>
+
+        <Row title="手機震動" note="答對、撞到時輕輕震一下">
+          <Switch
+            label="手機震動"
+            on={settings.haptics}
+            onChange={(haptics) => {
+              updateSettings({ haptics });
+              if (haptics) setTimeout(() => buzz("success"), 50);
             }}
           />
-        </div>
+        </Row>
 
-        {/* Timer */}
-        <div className="mb-6">
-          <div className="flex items-center justify-between mb-2">
-            <label className="text-sm font-semibold text-gray-600">
-              遊玩計時提醒
-            </label>
-            <button
-              onClick={() =>
-                updateSettings({ timerEnabled: !settings.timerEnabled })
-              }
-              className={`w-14 h-8 rounded-full transition-colors ${
-                settings.timerEnabled ? "bg-[#FF69B4]" : "bg-gray-300"
-              }`}
-            >
-              <div
-                className={`w-6 h-6 rounded-full bg-white shadow transition-transform mx-1 ${
-                  settings.timerEnabled ? "translate-x-6" : "translate-x-0"
-                }`}
-              />
-            </button>
-          </div>
-          {settings.timerEnabled && (
-            <div className="flex gap-2 mt-2">
-              {[10, 15, 20, 30].map((min) => (
-                <button
-                  key={min}
-                  onClick={() => updateSettings({ timerMinutes: min })}
-                  className={`flex-1 py-2 rounded-xl text-sm font-medium transition-colors ${
-                    settings.timerMinutes === min
-                      ? "bg-[#4FC3F7] text-white"
-                      : "bg-gray-100 text-gray-600"
-                  }`}
-                >
-                  {min}分鐘
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        <Row title="釣魚：點點捲線輪" note="還不會畫圈的小小孩，連點輪子也能收線">
+          <Switch
+            label="釣魚：點點捲線輪"
+            on={settings.fishingTapReel}
+            onChange={(fishingTapReel) => updateSettings({ fishingTapReel })}
+          />
+        </Row>
 
-        {/* Fishing tap reel */}
-        <div className="mb-2">
-          <div className="flex items-center justify-between">
-            <label className="text-sm font-semibold text-gray-600">
-              釣魚：點點捲線輪
-            </label>
-            <button
-              onClick={() =>
-                updateSettings({ fishingTapReel: !settings.fishingTapReel })
-              }
-              className={`w-14 h-8 rounded-full transition-colors ${
-                settings.fishingTapReel ? "bg-[#FF69B4]" : "bg-gray-300"
-              }`}
-            >
-              <div
-                className={`w-6 h-6 rounded-full bg-white shadow transition-transform mx-1 ${
-                  settings.fishingTapReel ? "translate-x-6" : "translate-x-0"
-                }`}
-              />
-            </button>
-          </div>
-          <p className="text-xs text-gray-400 mt-1">
-            還不會畫圈的小小孩，打開後連續點捲線輪也能把魚釣上來
-          </p>
-        </div>
+        {install === "prompt" && (
+          <Row title="安裝到手機" note="全螢幕、沒有網址列，沒網路也能玩">
+            <ToyButton tone="blue" onClick={askInstall}>
+              安裝
+            </ToyButton>
+          </Row>
+        )}
+        {install === "ios" && (
+          <Row title="安裝到手機" note="在 Safari 按下方的分享鈕，選「加入主畫面」，就能全螢幕玩、沒網路也能玩" />
+        )}
       </div>
-    </div>
+    </Sheet>
   );
 }

@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { type AppSettings, loadSettings, saveSettings } from "./storage";
+import { setHapticsEnabled } from "../utils/haptics";
 
 interface SettingsContextValue {
   settings: AppSettings;
@@ -23,6 +24,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     setSettings(loadSettings());
   }, []);
+
+  useEffect(() => setHapticsEnabled(settings.haptics), [settings.haptics]);
 
   const updateSettings = useCallback((partial: Partial<AppSettings>) => {
     setSettings((prev) => {
