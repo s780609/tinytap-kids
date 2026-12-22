@@ -7,6 +7,8 @@ import RabbitSvg from "@/components/svg/animals/RabbitSvg";
 import { EggHalf, Nest } from "@/components/baby/EggArt";
 import { ToolOn, BandaidOn } from "@/components/sisters/ClinicArt";
 import { FoodPicture } from "@/components/sisters/FoodArt";
+import { SpotArt, TubFront } from "@/components/sisters/BathArt";
+import { wearOf } from "@/components/sisters/DressArt";
 import { PalBody } from "@/components/sisters/PalArt";
 import { DINO_STYLE } from "@/lib/hatch/hatch";
 
@@ -631,6 +633,43 @@ function Feed() {
   );
 }
 
+function Bath() {
+  return (
+    <>
+      <Bg fill="#BFE6F7" />
+      <path d="M0 40h160M0 80h160M0 120h160M20 0v160M60 0v160M100 0v160M140 0v160" stroke="#D9F1FC" strokeWidth="4" />
+      <At x={24} y={26} s={0.56}>
+        <PalBody id="panda" mouth="laugh" eyes="happy" />
+        {[
+          [62, 38],
+          [100, 24],
+          [138, 38],
+          [50, 152],
+          [100, 146],
+          [152, 150],
+        ].map(([x, y], i) => (
+          <SpotArt key={x} i={i} x={x} y={y} level={1} />
+        ))}
+        <g transform="translate(0 -20)">
+          <TubFront />
+        </g>
+      </At>
+    </>
+  );
+}
+
+function Dress() {
+  return (
+    <>
+      <Bg fill="#FFD3E4" />
+      <rect y="128" width="160" height="32" fill="#F5B9D0" />
+      <At x={24} y={30} s={0.56}>
+        <PalBody id="cat" wear={wearOf({ head: "crown", body: "gown", extra: "wand" })} />
+      </At>
+    </>
+  );
+}
+
 function Clinic() {
   return (
     <>
@@ -651,7 +690,9 @@ function Clinic() {
 
 const COVERS: Record<string, () => ReactNode> = {
   "/sisters/feed": Feed,
+  "/sisters/bath": Bath,
   "/sisters/clinic": Clinic,
+  "/sisters/dress": Dress,
   "/baby/balloons": Balloons,
   "/baby/piano": Piano,
   "/baby/animals": AnimalKeys,

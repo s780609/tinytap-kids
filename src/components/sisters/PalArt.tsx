@@ -168,6 +168,15 @@ function MouthArt({ mouth }: { mouth: Mouth }) {
   }
 }
 
+/** 穿在身上的東西，照圖層分：衣服（手下面）、圍巾背帶（頭下面）、帽子眼鏡和手上拿的（最上面） */
+export interface Wear {
+  body?: ReactNode;
+  mid?: ReactNode;
+  top?: ReactNode;
+  /** 袖子的顏色 */
+  sleeve?: string;
+}
+
 export interface PalProps {
   id: PalId;
   mouth?: Mouth;
@@ -180,11 +189,22 @@ export interface PalProps {
   wave?: boolean;
   /** 臉紅紅的程度 0～1（發燒） */
   fever?: number;
+  wear?: Wear;
 }
 
 const AHEAD: Pt = { x: 0, y: 0 };
 
-export function PalBody({ id, mouth = "smile", eyes = "open", look = AHEAD, belly = 0, wave = false, fever = 0 }: PalProps) {
+/** 一隻手；有袖子就蓋住靠肩膀的那一段，露出手掌 */
+function Arm({ d, limb, sleeve }: { d: string; limb: string; sleeve?: string }) {
+  return (
+    <g strokeLinecap="round" fill="none">
+      <path d={d} stroke={limb} strokeWidth="23" />
+      {sleeve && <path d={d} stroke={sleeve} strokeWidth="27" pathLength={1} strokeDasharray="0.6 2" />}
+    </g>
+  );
+}
+
+export function PalBody({ id, mouth = "smile", eyes = "open", look = AHEAD, belly = 0, wave = false, fever = 0, wear }: PalProps) {
   const c = LOOKS[id];
   const limb = id === "panda" || id === "fox" ? c.dark : c.fur;
   const muzzle = id === "monkey" || id === "fox" ? "none" : c.soft;
@@ -205,10 +225,12 @@ export function PalBody({ id, mouth = "smile", eyes = "open", look = AHEAD, bell
       {id === "panda" && <path d="M58 146q42-24 84 0l-4 16q-38-14-76 0z" fill={c.dark} />}
       <ellipse cx="100" cy="182" rx={29 + belly * 19} ry={34 + belly * 5} fill={c.soft} className="pal-soft" />
       <path d="M97 196q3 3 6 0" fill="none" stroke={c.dark} strokeWidth="3" strokeLinecap="round" opacity="0.6" />
-      <g stroke={limb} strokeWidth="23" strokeLinecap="round" fill="none">
-        <path d="M62 146Q44 156 40 178" />
-        <path className={wave ? "pal-wave" : undefined} d={wave ? "M138 146q26-6 32-34" : "M138 146q18 10 22 32"} />
+      {wear?.body}
+      <Arm d="M62 146Q44 156 40 178" limb={limb} sleeve={wear?.sleeve} />
+      <g className={wave ? "pal-wave" : undefined}>
+        <Arm d={wave ? "M138 146q26-6 32-34" : "M138 146q18 10 22 32"} limb={limb} sleeve={wear?.sleeve} />
       </g>
+      {wear?.mid}
       <Ears id={id} c={c} />
       <ellipse cx="100" cy="74" rx="59" ry="51" fill={c.fur} />
       <Marks id={id} c={c} />
@@ -228,6 +250,7 @@ export function PalBody({ id, mouth = "smile", eyes = "open", look = AHEAD, bell
       ) : (
         <path d="M92 80q8-5 16 0 1 6-8 11-9-5-8-11z" fill={id === "rabbit" ? c.dark : id === "cat" ? "#E2637C" : INK} />
       )}
+      {wear?.top}
     </>
   );
 }

@@ -53,6 +53,21 @@ export const sisterSfx = {
       for (let i = 0; i < 4; i++) tone(ctx, out, { from: 120 + (i % 2) * 60, to: 230 - i * 20, at: i * 0.09, dur: 0.11, vol: 0.34 });
     });
   },
+  /** 海綿搓搓搓 */
+  scrub() {
+    play("scrub", 150, (ctx, out) => {
+      const up = Math.random() < 0.5;
+      hiss(ctx, out, { filter: "bandpass", from: up ? 1200 : 2200, to: up ? 2200 : 1200, q: 1.6, dur: 0.14, vol: 0.24 });
+      if (Math.random() < 0.3) tone(ctx, out, { from: 900 + Math.random() * 500, to: 1700, at: 0.04, dur: 0.07, vol: 0.09 });
+    });
+  },
+  /** 蓮蓬頭的水 */
+  shower() {
+    play("shower", 170, (ctx, out) => hiss(ctx, out, { filter: "highpass", from: 1500, to: 1900, q: 0.6, dur: 0.32, vol: 0.2 }));
+  },
+  towel() {
+    play("towel", 170, (ctx, out) => hiss(ctx, out, { filter: "lowpass", from: 1400, to: 700, dur: 0.16, vol: 0.34 }));
+  },
   cough() {
     play("cough", 400, (ctx, out) => {
       for (const at of [0, 0.32]) {

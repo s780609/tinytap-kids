@@ -4735,3 +4735,288 @@ body {
     width: clamp(88px, 27dvh, 150px);
   }
 }
+
+/* 洗澎澎 */
+.bath {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+}
+.bath-stage {
+  position: absolute;
+  inset: calc(var(--sat) + 8px) var(--sar) calc(var(--sab) + 2dvh) var(--sal);
+  container-type: size;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.bath-art {
+  display: block;
+  width: min(100cqw, 100cqh * 272 / 342);
+  aspect-ratio: 272 / 342;
+  overflow: visible;
+}
+.bath-pal {
+  transition: transform 0.6s;
+}
+.bath-pal[data-phase="in"] {
+  animation: bath-up 0.6s cubic-bezier(0.3, 1.4, 0.6, 1) both;
+}
+.bath-pal[data-phase="out"] {
+  animation: bath-down 0.5s ease-in both;
+}
+.bath-pal[data-phase="happy"] {
+  animation: feed-joy 0.35s ease-in-out infinite alternate;
+  transform-box: view-box;
+  transform-origin: 136px 250px;
+}
+@keyframes bath-up {
+  from {
+    transform: translateY(280px);
+  }
+}
+@keyframes bath-down {
+  to {
+    transform: translateY(280px);
+  }
+}
+.bath-foam {
+  animation: bath-foam 0.3s ease-out;
+}
+@keyframes bath-foam {
+  from {
+    opacity: 0;
+  }
+}
+.bath-duck {
+  position: absolute;
+  left: calc(50% + min(100cqw, 100cqh * 272 / 342) * 0.2);
+  bottom: calc(min(100cqw * 342 / 272, 100cqh) * 0.29);
+  width: clamp(72px, 19cqw, 96px);
+}
+.bath-duck:active {
+  transform: translateY(-10px) rotate(-8deg);
+}
+.bath-tool {
+  position: absolute;
+  width: clamp(104px, 30vmin, 170px);
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.bath-tool > svg {
+  display: block;
+  position: relative;
+  z-index: 1;
+}
+/* 蓮蓬頭在手指上面一點，看得到水沖下來 */
+.bath-tool[data-step="rinse"] {
+  transform: translate(-50%, -80%);
+}
+.bath-finger {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 20;
+  pointer-events: none;
+}
+.bath-demo {
+  position: absolute;
+  z-index: 20;
+  left: 50%;
+  top: 46%;
+  pointer-events: none;
+  animation: bath-demo 2.6s ease-in-out infinite alternate;
+}
+@keyframes bath-demo {
+  0% {
+    transform: translate(-26vmin, -12vmin);
+  }
+  50% {
+    transform: translate(24vmin, -2vmin);
+  }
+  100% {
+    transform: translate(-20vmin, 12vmin);
+  }
+}
+.bath-water {
+  position: absolute;
+  left: 12%;
+  right: 4%;
+  top: 70%;
+  height: 34vmin;
+}
+.bath-water > i {
+  position: absolute;
+  top: 0;
+  width: 7px;
+  height: 26px;
+  border-radius: 4px;
+  background: #5ab8ff;
+  animation: bath-water 0.5s linear infinite;
+}
+@keyframes bath-water {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0.2;
+    transform: translateY(32vmin);
+  }
+}
+
+/* 換衣服（版面跟診所共用） */
+.dress .segmented {
+  flex-wrap: nowrap;
+}
+.dress .segment {
+  white-space: nowrap;
+}
+.dress[data-dark] .clinic-title {
+  color: #fff;
+}
+.dress-task {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.dress-task > ul {
+  display: flex;
+  gap: 6px;
+}
+.dress-task li {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  padding: 6px;
+  border-radius: 16px;
+  background: rgb(255 255 255 / 0.55);
+}
+.dress-task li > svg {
+  width: 100%;
+  height: 100%;
+}
+.dress-task li:not([data-on]) > svg {
+  filter: grayscale(1) opacity(0.4);
+}
+.dress-task li[data-on] {
+  background: #fff;
+}
+.dress-on {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: dress-on 0.3s ease-out;
+}
+@keyframes dress-on {
+  from {
+    transform: scale(1.25);
+    opacity: 0;
+  }
+}
+.dress-closet {
+  grid-area: tray;
+  position: relative;
+  z-index: 10;
+}
+.dress-closet > .clinic-tray {
+  margin-top: 0;
+}
+.dress-gone {
+  opacity: 0.12;
+}
+.dress-worn {
+  border-radius: 24px;
+  background: #eae4ff;
+  box-shadow: inset 0 0 0 4px #8465e8;
+}
+.dress-tabs {
+  display: flex;
+  gap: 8px;
+  padding: 0 20px;
+}
+.dress-tabs > button {
+  flex: 1;
+  height: 52px;
+  padding: 6px;
+  border-radius: 18px 18px 0 0;
+  background: rgb(255 255 255 / 0.55);
+}
+.dress-tabs > button[aria-selected="true"] {
+  background: #fff;
+}
+.dress-tabs svg {
+  width: 100%;
+  height: 100%;
+}
+.dress-tabs > button:not([aria-selected="true"]) svg {
+  opacity: 0.55;
+}
+.dress-side {
+  position: absolute;
+  z-index: 5;
+  right: 10px;
+  top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.dress-swap {
+  width: 68px;
+  height: 68px;
+  padding: 5px;
+  border-radius: 50%;
+}
+.dress-swap > svg {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+.dress-sky {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.dress-sky > i {
+  position: absolute;
+  top: -40px;
+  animation: dress-fall 1.1s linear infinite;
+}
+.dress-rain > i {
+  width: 4px;
+  height: 26px;
+  border-radius: 3px;
+  background: #e4f1fc;
+  opacity: 0.75;
+}
+.dress-snow > i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  animation-duration: 5s;
+}
+@keyframes dress-fall {
+  to {
+    transform: translateY(calc(100dvh + 60px));
+  }
+}
+@media (orientation: landscape) {
+  .dress-closet {
+    display: flex;
+    margin-top: calc(-12px - var(--sat));
+  }
+  .dress-tabs {
+    flex-direction: column;
+    justify-content: center;
+    padding: 0;
+  }
+  .dress-tabs > button {
+    flex: none;
+    width: 56px;
+    height: 72px;
+    border-radius: 18px 0 0 18px;
+  }
+}
