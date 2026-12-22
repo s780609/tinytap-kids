@@ -5645,3 +5645,86 @@ body {
     width: clamp(88px, 27dvh, 190px);
   }
 }
+
+/* 小小超市（版面跟診所共用、舞台跟放進去共用） */
+.market {
+  background: #fff3dc;
+}
+.market-wall {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(#ffd9a0 10px, transparent 10px) 0 0 / 100% 120px,
+    repeating-linear-gradient(90deg, #ffeac6 0 40px, transparent 40px 80px);
+}
+.market-list {
+  display: flex;
+  gap: 8px;
+}
+.market-list[data-oops] {
+  animation: wobble 0.45s ease-in-out;
+}
+.market-list > li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 64px;
+  padding: 4px 8px 4px 4px;
+  border-radius: 18px;
+  background: #fff;
+}
+.market-list > li[data-done] {
+  background: #d9f5e3;
+}
+.market-list svg {
+  width: 52px;
+}
+.market-list .clinic-check {
+  right: auto;
+  left: -5px;
+}
+.market-list .clinic-check svg {
+  width: 16px;
+}
+.market-dots {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.market-dots > i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 3px solid #b9c2da;
+}
+.market-dots > i[data-on] {
+  border-color: #38b36a;
+  background: #38b36a;
+}
+.market-front {
+  animation: market-front 0.4s ease-out;
+}
+@keyframes market-front {
+  from {
+    transform: translateY(60px);
+    opacity: 0;
+  }
+}
+.market-beam {
+  animation: market-beam 0.4s ease-out;
+}
+@keyframes market-beam {
+  from {
+    stroke-width: 16px;
+  }
+}
+.market-shelf {
+  background: #e2a265;
+  box-shadow: inset 0 8px 0 #f0bf8c;
+}
+@media (orientation: landscape) {
+  .market-shelf {
+    box-shadow: inset 8px 0 0 #f0bf8c;
+  }
+}

@@ -9,6 +9,7 @@ import { ToolOn, BandaidOn } from "@/components/sisters/ClinicArt";
 import { FoodPicture } from "@/components/sisters/FoodArt";
 import { SpotArt, TubFront } from "@/components/sisters/BathArt";
 import { wearOf } from "@/components/sisters/DressArt";
+import { MarketScene } from "@/components/sisters/MarketArt";
 import { PutScene, Thing } from "@/components/sisters/PutArt";
 import { ClothDefs, GarmentArt, Needle, Scissors } from "@/components/sisters/TailorArt";
 import { Cake } from "@/components/sisters/PartyArt";
@@ -733,6 +734,23 @@ function Put() {
   );
 }
 
+function Market() {
+  return (
+    <>
+      <Bg fill="#FFE3B8" />
+      <path d="M0 0h160v14H0z" fill="#F2545B" />
+      <path d="M16 0h16v14H16zM48 0h16v14H48zM80 0h16v14H80zM112 0h16v14h-16zM144 0h16v14h-16z" fill="#fff" />
+      <At x={14} y={12} s={0.44}>
+        <MarketScene
+          step="shop"
+          mood="laugh"
+          s={{ pal: "pig", served: 0, list: [], shelf: [], paid: 0, cart: [{ key: 0, id: "apple", scanned: false }, { key: 1, id: "milk", scanned: false }, { key: 2, id: "banana", scanned: false }] }}
+        />
+      </At>
+    </>
+  );
+}
+
 function Clinic() {
   return (
     <>
@@ -758,6 +776,7 @@ const COVERS: Record<string, () => ReactNode> = {
   "/sisters/dress": Dress,
   "/sisters/party": Party,
   "/sisters/put": Put,
+  "/sisters/market": Market,
   "/sisters/tailor": Tailor,
   "/baby/balloons": Balloons,
   "/baby/piano": Piano,
