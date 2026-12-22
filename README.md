@@ -102,7 +102,7 @@ src/
 │   ├── baby/               # 氣球遊戲 + 粒子 Canvas / 寶寶鋼琴 / 動物鍵盤 / 躲貓貓 / 擦窗戶 / 敲敲蛋（EggArt 蛋與鳥巢的 SVG 圖）
 │   ├── toddler/            # 畫畫板 / 記憶翻牌 / 數數 / 賽車 / 玩沙沙 / 釣魚 / 太空彈珠台 / 夜市彈珠台 / 動物樂團 / 恐龍拼圖與魚類拼圖（PuzzleGame 共用玩法、puzzleThemes 各自的圖與音效；dino/ 十二隻恐龍、fish/ 十二種海底朋友的 SVG 圖）/ 小小廚房（kitchen/ 料理與配料的 SVG 圖）
 │   ├── retro/              # 坦克大戰、小精靈、復古雷電、城市狂飆（遊戲主體、canvas 繪圖、素材載入、共用的開始畫面、暫停與結算、十字鍵與搖桿）
-│   ├── svg/                # SVG 圖形 (shapes/animals/fruits)
+│   ├── svg/                # SVG 圖形 (shapes/animals)
 │   └── ui/                 # 共用介面：kit（玩具按鈕、分段選擇、選單頁 MenuShell、紙卡 Sheet、結算卡 ResultCard）/ icons / tones（配色）/ GameMenu 與 GameCover（首頁與封面圖）/ HoldButton、BackButton / ParentSettings / TimerOverlay / KeepAwake / RegisterSW
 ├── lib/
 │   ├── menu/               # 遊戲選單的模式與遊戲清單（含測試：每個遊戲頁面都要列在選單上）
