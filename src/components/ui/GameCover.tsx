@@ -10,6 +10,7 @@ import { FoodPicture } from "@/components/sisters/FoodArt";
 import { SpotArt, TubFront } from "@/components/sisters/BathArt";
 import { wearOf } from "@/components/sisters/DressArt";
 import { Animal, BubbleArt } from "@/components/sisters/BubbleArt";
+import { Car, Engine } from "@/components/sisters/TrainArt";
 import { MarketScene } from "@/components/sisters/MarketArt";
 import { Flower, WateringCan } from "@/components/sisters/GardenArt";
 import { Bed } from "@/components/sisters/SleepArt";
@@ -801,6 +802,29 @@ function Garden() {
   );
 }
 
+function Train() {
+  return (
+    <>
+      <Bg fill="#C6ECFB" />
+      <path d="M0 96q40-26 84-8t76-6v78H0z" fill="#97D67C" />
+      <path d="M0 126h160v34H0z" fill="#7FC765" />
+      <path d="M0 125h160" stroke="#8A5A2C" strokeWidth="7" strokeDasharray="8 7" />
+      <path d="M0 121h160" stroke="#6B7599" strokeWidth="4" />
+      <g fill="#fff">
+        <circle cx="122" cy="30" r="9" />
+        <circle cx="108" cy="18" r="12" />
+        <circle cx="90" cy="8" r="14" />
+      </g>
+      <svg x="66" y="32" width="88" height="88" viewBox="0 0 130 130">
+        <Engine driver="bear" />
+      </svg>
+      <svg x="-2" y="32" width="68" height="88" viewBox="0 0 100 130">
+        <Car id="coach" rider="rabbit" />
+      </svg>
+    </>
+  );
+}
+
 function Shadows() {
   const pic = (x: number, y: number, d: number, name: string) => (
     <svg x={x} y={y} width={d} height={d} viewBox="0 0 100 100">
@@ -868,6 +892,7 @@ const COVERS: Record<string, () => ReactNode> = {
   "/sisters/party": Party,
   "/sisters/put": Put,
   "/sisters/bubbles": Bubbles,
+  "/sisters/train": Train,
   "/sisters/sleep": Sleep,
   "/sisters/garden": Garden,
   "/sisters/market": Market,

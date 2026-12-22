@@ -50,6 +50,7 @@ export const GAMES: GameInfo[] = [
   { ...g("sisters", "shadow", "找影子"), who: "big" },
   { ...g("sisters", "party", "生日派對"), who: "both" },
   { ...g("sisters", "garden", "一起種花"), who: "both" },
+  { ...g("sisters", "train", "開火車"), who: "both" },
   { ...g("sisters", "sleep", "哄睡覺"), who: "both" },
   g("baby", "balloons", "氣球點點樂"),
   g("baby", "piano", "寶寶鋼琴"),

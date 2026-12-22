@@ -114,6 +114,33 @@ export const sisterSfx = {
       for (let i = 0; i < 7; i++) tone(ctx, out, { from: 300 + ((i * 7) % 5) * 90, to: 150, at: 0.12 + i * 0.1, dur: 0.1, vol: 0.32 });
     });
   },
+  /** 火車嘟嘟 */
+  whistle() {
+    play("whistle", 200, (ctx, out) => {
+      for (const [at, dur] of [
+        [0, 0.16],
+        [0.22, 0.5],
+      ]) {
+        for (const f of [587, 740, 880]) tone(ctx, out, { type: "triangle", from: f, to: f * 0.98, at, dur, vol: 0.13 });
+        hiss(ctx, out, { filter: "bandpass", from: 1800, to: 1500, q: 1.2, at, dur, vol: 0.12 });
+      }
+    });
+  },
+  /** 喀擦喀擦 */
+  chug() {
+    play("chug", 110, (ctx, out) => {
+      hiss(ctx, out, { filter: "bandpass", from: 700, to: 380, q: 1, dur: 0.09, vol: 0.26 });
+      tone(ctx, out, { from: 120, to: 70, dur: 0.07, vol: 0.18 });
+    });
+  },
+  /** 車廂接上去 */
+  clank() {
+    play("clank", 120, (ctx, out) => {
+      tone(ctx, out, { type: "triangle", from: 520, to: 340, dur: 0.12, vol: 0.3 });
+      tone(ctx, out, { type: "triangle", from: 780, to: 560, at: 0.06, dur: 0.16, vol: 0.18 });
+      hiss(ctx, out, { filter: "bandpass", from: 2400, to: 1200, q: 2, dur: 0.05, vol: 0.3 });
+    });
+  },
   /** 關燈的開關 */
   click() {
     play("click", 100, (ctx, out) => {
