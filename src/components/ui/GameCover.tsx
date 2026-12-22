@@ -10,6 +10,7 @@ import { FoodPicture } from "@/components/sisters/FoodArt";
 import { SpotArt, TubFront } from "@/components/sisters/BathArt";
 import { wearOf } from "@/components/sisters/DressArt";
 import { MarketScene } from "@/components/sisters/MarketArt";
+import { Flower, WateringCan } from "@/components/sisters/GardenArt";
 import { Bed } from "@/components/sisters/SleepArt";
 import { PutScene, Thing } from "@/components/sisters/PutArt";
 import { ClothDefs, GarmentArt, Needle, Scissors } from "@/components/sisters/TailorArt";
@@ -770,6 +771,35 @@ function Sleep() {
   );
 }
 
+function Garden() {
+  return (
+    <>
+      <Bg fill="#BDE9FB" />
+      <path d="M0 96q80-18 160 0v64H0z" fill="#97D985" />
+      <g stroke="#38B36A" strokeWidth="6" strokeLinecap="round">
+        <path d="M80 140V80M42 144v-40M120 144v-36" />
+      </g>
+      <g fill="#7A4A2A">
+        <ellipse cx="80" cy="142" rx="24" ry="7" />
+        <ellipse cx="40" cy="147" rx="20" ry="6" />
+        <ellipse cx="121" cy="147" rx="20" ry="6" />
+      </g>
+      <At x={80} y={78} s={1.05}>
+        <Flower id="sunflower" />
+      </At>
+      <At x={41} y={102} s={0.66}>
+        <Flower id="rainbow" />
+      </At>
+      <At x={121} y={104} s={0.66}>
+        <Flower id="tulip" />
+      </At>
+      <svg x="92" y="14" width="50" height="42" viewBox="0 0 120 100">
+        <WateringCan />
+      </svg>
+    </>
+  );
+}
+
 function Clinic() {
   return (
     <>
@@ -796,6 +826,7 @@ const COVERS: Record<string, () => ReactNode> = {
   "/sisters/party": Party,
   "/sisters/put": Put,
   "/sisters/sleep": Sleep,
+  "/sisters/garden": Garden,
   "/sisters/market": Market,
   "/sisters/tailor": Tailor,
   "/baby/balloons": Balloons,

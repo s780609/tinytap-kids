@@ -137,7 +137,7 @@ export default function GameMenu({ mode }: { mode: GameMode | null }) {
                 const list = gamesOf(current).filter((x) => x.who === w.id);
                 return (
                   list.length > 0 && (
-                    <section key={w.id} aria-label={w.label} className="home-who" data-who={w.id} style={{ "--n": list.length } as React.CSSProperties}>
+                    <section key={w.id} aria-label={w.label} className="home-who" data-who={w.id}>
                       <h2>{w.label}</h2>
                       <div>
                         {list.map((game) => (
