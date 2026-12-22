@@ -1,9 +1,9 @@
 /**
- * 遊戲選單：三個模式與每個模式裡的遊戲（首頁和各模式頁共用同一份）。
+ * 遊戲選單：四個模式與每個模式裡的遊戲（首頁和各模式頁共用同一份）。
  * 封面圖在 components/ui/GameCover.tsx（用 path 對應）。
  */
 
-export type GameMode = "baby" | "toddler" | "retro";
+export type GameMode = "sisters" | "baby" | "toddler" | "retro";
 
 export interface ModeInfo {
   id: GameMode;
@@ -13,6 +13,7 @@ export interface ModeInfo {
 }
 
 export const MODES: ModeInfo[] = [
+  { id: "sisters", label: "姊妹", age: "2～4 歲" },
   { id: "baby", label: "寶寶", age: "1 歲" },
   { id: "toddler", label: "幼兒", age: "3 歲" },
   { id: "retro", label: "懷舊", age: "大小孩" },
@@ -22,11 +23,24 @@ export interface GameInfo {
   mode: GameMode;
   path: string;
   title: string;
+  /** 姊妹區：給誰玩的 */
+  who?: Who;
 }
+
+/** 妹妹（快 2 歲）、姊姊（快 4 歲）、兩個人一起 */
+export type Who = "little" | "big" | "both";
+
+export const WHO: { id: Who; label: string }[] = [
+  { id: "little", label: "妹妹" },
+  { id: "big", label: "姊姊" },
+  { id: "both", label: "一起玩" },
+];
 
 const g = (mode: GameMode, slug: string, title: string): GameInfo => ({ mode, path: `/${mode}/${slug}`, title });
 
 export const GAMES: GameInfo[] = [
+  { ...g("sisters", "feed", "餵動物"), who: "little" },
+  { ...g("sisters", "clinic", "動物診所"), who: "big" },
   g("baby", "balloons", "氣球點點樂"),
   g("baby", "piano", "寶寶鋼琴"),
   g("baby", "animals", "動物鍵盤"),

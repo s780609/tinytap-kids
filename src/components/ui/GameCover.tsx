@@ -5,6 +5,9 @@ import FoxSvg from "@/components/svg/animals/FoxSvg";
 import PandaSvg from "@/components/svg/animals/PandaSvg";
 import RabbitSvg from "@/components/svg/animals/RabbitSvg";
 import { EggHalf, Nest } from "@/components/baby/EggArt";
+import { ToolOn, BandaidOn } from "@/components/sisters/ClinicArt";
+import { FoodPicture } from "@/components/sisters/FoodArt";
+import { PalBody } from "@/components/sisters/PalArt";
 import { DINO_STYLE } from "@/lib/hatch/hatch";
 
 /*
@@ -607,7 +610,48 @@ function RandomCover() {
   );
 }
 
+function Feed() {
+  return (
+    <>
+      <Bg fill="#FFE3B8" />
+      <At x={20} y={34} s={0.6}>
+        <PalBody id="rabbit" mouth="open" look={{ x: 1, y: 0.4 }} belly={0.5} />
+      </At>
+      <rect y="132" width="160" height="28" fill="#B9794A" />
+      <At x={96} y={74} s={0.46}>
+        <FoodPicture id="carrot" />
+      </At>
+      <At x={20} y={106} s={0.3}>
+        <FoodPicture id="apple" />
+      </At>
+      <At x={112} y={108} s={0.3}>
+        <FoodPicture id="banana" />
+      </At>
+    </>
+  );
+}
+
+function Clinic() {
+  return (
+    <>
+      <Bg fill="#BFE9E5" />
+      <rect y="126" width="160" height="34" fill="#8FD0C9" />
+      <At x={20} y={24} s={0.58}>
+        <PalBody id="bear" />
+        <BandaidOn index={0} x={134} y={40} />
+        <ToolOn id="stetho" x={100} y={160} size={96} />
+      </At>
+      <g transform="translate(130 48)">
+        <rect x="-16" y="-16" width="32" height="32" rx="9" fill="#fff" />
+        <path d="M-4-11H4v7h7v8H4v7h-8V4h-7v-8h7z" fill="#F2545B" />
+      </g>
+    </>
+  );
+}
+
 const COVERS: Record<string, () => ReactNode> = {
+  "/sisters/feed": Feed,
+  "/sisters/clinic": Clinic,
   "/baby/balloons": Balloons,
   "/baby/piano": Piano,
   "/baby/animals": AnimalKeys,

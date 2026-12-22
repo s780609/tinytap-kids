@@ -48,3 +48,13 @@ test("隨便玩不會挑到剛玩過的，也不會跑到別的模式", () => {
   }
   assert.equal(pickRandomGame("baby", null, 0).path, gamesOf("baby")[0].path);
 });
+
+test("姊妹排最前面，每個姊妹遊戲都標了是誰的；其他區沒有", () => {
+  assert.equal(MODES[0].id, "sisters");
+  assert.ok(isGameMode("sisters"));
+  for (const x of GAMES) assert.equal(!!x.who, x.mode === "sisters", x.title);
+});
+
+test("原本的 21 個遊戲都還在", () => {
+  assert.equal(GAMES.filter((x) => x.mode !== "sisters").length, 21);
+});

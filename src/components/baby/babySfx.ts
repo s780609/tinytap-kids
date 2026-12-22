@@ -51,7 +51,7 @@ function noiseBuffer(ctx: AudioContext): AudioBuffer {
   return noise;
 }
 
-interface ToneOpts {
+export interface ToneOpts {
   type?: OscillatorType;
   from: number;
   to?: number;
@@ -60,7 +60,7 @@ interface ToneOpts {
   vol?: number;
 }
 
-function tone(ctx: AudioContext, out: AudioNode, o: ToneOpts) {
+export function tone(ctx: AudioContext, out: AudioNode, o: ToneOpts) {
   const t = ctx.currentTime + (o.at ?? 0);
   const osc = ctx.createOscillator();
   const env = ctx.createGain();
@@ -76,7 +76,7 @@ function tone(ctx: AudioContext, out: AudioNode, o: ToneOpts) {
   osc.stop(t + o.dur + 0.02);
 }
 
-interface NoiseOpts {
+export interface NoiseOpts {
   filter: BiquadFilterType;
   from: number;
   to?: number;
@@ -86,7 +86,7 @@ interface NoiseOpts {
   vol?: number;
 }
 
-function hiss(ctx: AudioContext, out: AudioNode, o: NoiseOpts) {
+export function hiss(ctx: AudioContext, out: AudioNode, o: NoiseOpts) {
   const t = ctx.currentTime + (o.at ?? 0);
   const src = ctx.createBufferSource();
   src.buffer = noiseBuffer(ctx);
@@ -106,7 +106,7 @@ function hiss(ctx: AudioContext, out: AudioNode, o: NoiseOpts) {
   src.start(t, Math.random() * 0.5, o.dur + 0.05);
 }
 
-function play(key: string, gapMs: number, fn: (ctx: AudioContext, out: AudioNode) => void) {
+export function play(key: string, gapMs: number, fn: (ctx: AudioContext, out: AudioNode) => void) {
   if (!allowSound(key, gapMs)) return;
   const b = getBus();
   if (b) fn(b.ctx, b.out);

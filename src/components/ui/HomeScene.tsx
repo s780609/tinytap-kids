@@ -1,7 +1,8 @@
 import type { GameMode } from "@/lib/menu/games";
 
-/** 首頁底下那一整片風景：寶寶是草地、幼兒是遊樂園、懷舊是晚上的電玩街 */
+/** 首頁底下那一整片風景：姊妹是有小房子的山坡、寶寶是草地、幼兒是遊樂園、懷舊是晚上的電玩街 */
 const SKY: Record<GameMode, string> = {
+  sisters: "linear-gradient(#D9C9FF, #FFE6EF 70%)",
   baby: "linear-gradient(#BDE6FF, #E9F8E4 70%)",
   toddler: "linear-gradient(#8ED1FF, #D8F1FF 65%)",
   retro: "linear-gradient(#14173F, #2E2F72 70%)",
@@ -42,6 +43,18 @@ function Tent({ x, c }: { x: number; c: string }) {
 }
 
 const LAND: Record<GameMode, React.ReactNode> = {
+  sisters: (
+    <>
+      <path d="M0 130q90-46 200-10t200-20v100H0z" fill="#C6E7B0" />
+      <g transform="translate(300 72)">
+        <path d="M-34 0h68v52h-68z" fill="#fff" />
+        <path d="M-46 4L0-36 46 4z" fill="#F0629B" />
+        <path d="M-9 52V26q0-10 9-10t9 10v26z" fill="#8465E8" />
+        <path d="M-27 12h12v12h-12zM15 12h12v12H15z" fill="#FFCA3A" />
+      </g>
+      <path d="M0 164q110-34 220-8t180-14v58H0z" fill="#93D07E" />
+    </>
+  ),
   baby: (
     <>
       <path d="M0 116Q90 60 200 112T400 96v104H0z" fill="#BFE6A8" />

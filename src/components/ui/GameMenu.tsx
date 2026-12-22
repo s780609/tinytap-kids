@@ -11,7 +11,7 @@ import { Icon } from "@/components/ui/icons";
 import { RoundButton, Sheet } from "@/components/ui/kit";
 import { useSettings } from "@/lib/settings/SettingsContext";
 import { audioManager } from "@/lib/audio/AudioManager";
-import { MODES, gamesOf, isGameMode, pickRandomGame, type GameMode } from "@/lib/menu/games";
+import { MODES, WHO, gamesOf, isGameMode, pickRandomGame, type GameMode } from "@/lib/menu/games";
 import { buzz } from "@/lib/utils/haptics";
 
 /** 記住上次看的模式，回到首頁時直接停在那一頁 */
@@ -45,14 +45,14 @@ function Card({ path, title, onClick }: { path: string | null; title: string; on
 }
 
 /**
- * 首頁與三個模式頁共用的遊戲選單：上面切換模式，下面直接列出遊戲，
+ * 首頁與四個模式頁共用的遊戲選單：上面切換模式，下面直接列出遊戲，
  * 點一下就進遊戲；從遊戲返回只要一層就回到這裡。
  * mode 為 null 時是首頁：依家長設定或上次看的模式決定顯示哪一頁。
  */
 export default function GameMenu({ mode }: { mode: GameMode | null }) {
   const router = useRouter();
   const { settings } = useSettings();
-  const [homeMode, setHomeMode] = useState<GameMode>("baby");
+  const [homeMode, setHomeMode] = useState<GameMode>("sisters");
   const [open, setOpen] = useState<"volume" | "settings" | null>(null);
   const hasInited = useRef(false);
 
@@ -132,9 +132,25 @@ export default function GameMenu({ mode }: { mode: GameMode | null }) {
 
       <main className="home-games min-h-0 overflow-y-auto overscroll-contain px-3 py-3">
         <div key={current} data-mode={current} className="home-grid max-w-5xl mx-auto menu-fade">
-          {gamesOf(current).map((game) => (
-            <Card key={game.path} path={game.path} title={game.title} onClick={() => openGame(game.path)} />
-          ))}
+          {current === "sisters"
+            ? WHO.map((w) => {
+                const list = gamesOf(current).filter((x) => x.who === w.id);
+                return (
+                  list.length > 0 && (
+                    <section key={w.id} aria-label={w.label} className="home-who" data-who={w.id}>
+                      <h2>{w.label}</h2>
+                      <div>
+                        {list.map((game) => (
+                          <Card key={game.path} path={game.path} title={game.title} onClick={() => openGame(game.path)} />
+                        ))}
+                      </div>
+                    </section>
+                  )
+                );
+              })
+            : gamesOf(current).map((game) => (
+                <Card key={game.path} path={game.path} title={game.title} onClick={() => openGame(game.path)} />
+              ))}
           {current === "toddler" && (
             <Card
               path={null}

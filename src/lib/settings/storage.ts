@@ -1,4 +1,4 @@
-export const DEFAULT_MODES = ["ask", "baby", "toddler", "retro"] as const;
+export const DEFAULT_MODES = ["ask", "sisters", "baby", "toddler", "retro"] as const;
 
 export interface AppSettings {
   volume: number;

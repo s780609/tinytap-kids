@@ -10,6 +10,7 @@ import { buzz } from "@/lib/utils/haptics";
 
 const MODE_OPTIONS: { value: AppSettings["defaultMode"]; label: string }[] = [
   { value: "ask", label: "上次玩的" },
+  { value: "sisters", label: "姊妹" },
   { value: "baby", label: "寶寶" },
   { value: "toddler", label: "幼兒" },
   { value: "retro", label: "懷舊" },

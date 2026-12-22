@@ -319,6 +319,11 @@ body {
   gap: 8px;
   color: inherit;
 }
+.mode-tab[data-mode="sisters"] {
+  --face: #8465e8;
+  --edge: #5e41be;
+  --on: #fff;
+}
 .mode-tab[data-mode="baby"] {
   --face: #ff8a3d;
   --edge: #d2641b;
@@ -4151,5 +4156,582 @@ body {
   }
   .count-options {
     gap: 14px;
+  }
+}
+
+/* ───────── 姊妹區 ───────── */
+
+/* 首頁：妹妹、姊姊、一起玩各一排；直拿由上往下、橫拿並排 */
+.home-grid[data-mode="sisters"] {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 720px;
+}
+.home-who {
+  flex: 1 1 0;
+  min-height: 170px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.home-who > h2 {
+  align-self: flex-start;
+  padding: 3px 16px 4px;
+  border-radius: 999px;
+  background: #f0629b;
+  color: #fff;
+  font-size: 1.15rem;
+  font-weight: 900;
+}
+.home-who[data-who="big"] > h2 {
+  background: #8465e8;
+}
+.home-who[data-who="both"] > h2 {
+  background: #17a8a3;
+}
+.home-who > div {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+@media (orientation: landscape) {
+  .home-grid[data-mode="sisters"] {
+    flex-direction: row;
+    gap: 16px;
+    max-height: 460px;
+  }
+}
+/* 四個模式：窄螢幕把年紀放到下面一行 */
+@media (max-width: 560px) {
+  .mode-tab {
+    flex-direction: column;
+    gap: 0;
+    line-height: 1.15;
+    padding-inline: 4px;
+  }
+}
+
+/* 動物朋友 */
+.pal {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.pal-soft {
+  transition: rx 0.5s, ry 0.5s, opacity 1.6s;
+}
+.pal-chew {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pal-chew 0.24s ease-in-out infinite alternate;
+}
+@keyframes pal-chew {
+  from {
+    transform: scale(1.15, 0.45);
+  }
+  to {
+    transform: scale(0.85, 1.35);
+  }
+}
+.pal-wave {
+  transform-box: view-box;
+  transform-origin: 138px 192px;
+  animation: pal-wave 0.3s ease-in-out infinite alternate;
+}
+@keyframes pal-wave {
+  from {
+    transform: rotate(-9deg);
+  }
+  to {
+    transform: rotate(11deg);
+  }
+}
+
+/* 可以拿起來的東西 */
+.drag-item {
+  position: relative;
+  touch-action: none;
+  will-change: transform;
+}
+.drag-item > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.drag-item[data-held] {
+  z-index: 30;
+}
+
+/* 餵動物 */
+.feed {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template: "stage" minmax(0, 1fr) "table" auto / minmax(0, 1fr);
+  padding: calc(var(--sat) + 12px) var(--sar) 0 var(--sal);
+  touch-action: none;
+}
+.feed-stage {
+  grid-area: stage;
+  position: relative;
+  container-type: size;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.feed-pal {
+  position: relative;
+  width: min(96cqw, 100cqh * 200 / 286);
+  aspect-ratio: 200 / 286;
+  margin-bottom: -14px;
+}
+.feed-pal[data-phase="in"] {
+  animation: feed-in 0.8s cubic-bezier(0.3, 1.2, 0.6, 1) both;
+}
+.feed-pal[data-phase="out"] {
+  animation: feed-out 0.8s ease-in both;
+}
+@keyframes feed-in {
+  from {
+    transform: translateX(-110vw);
+  }
+}
+@keyframes feed-out {
+  to {
+    transform: translateX(110vw);
+  }
+}
+.feed-body {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.feed-body[data-joy] {
+  animation: feed-joy 0.35s ease-in-out infinite alternate;
+  transform-origin: 50% 100%;
+}
+@keyframes feed-joy {
+  from {
+    transform: rotate(-3deg);
+  }
+  to {
+    transform: rotate(3deg) translateY(-8px);
+  }
+}
+.feed-table {
+  grid-area: table;
+  position: relative;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  height: calc(clamp(132px, 22dvh, 210px) + var(--sab));
+  padding: 0 8px var(--sab);
+  background: #c98b57;
+  border-top: 12px solid #e2ab78;
+}
+.feed-food {
+  width: min(29vw, 17dvh, 150px);
+  aspect-ratio: 1;
+  animation: bounce-in 0.4s ease-out backwards;
+}
+.feed-hearts {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.feed-hearts > * {
+  position: absolute;
+  top: 34%;
+  width: 17%;
+  opacity: 0;
+  animation: feed-heart 1.3s ease-out;
+}
+@keyframes feed-heart {
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  25% {
+    opacity: 1;
+    transform: translateY(-40%) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-260%) scale(0.9);
+  }
+}
+.feed-crumbs {
+  position: absolute;
+  left: 50%;
+  top: 52%;
+  pointer-events: none;
+}
+.feed-crumbs > i {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  background: #e0a565;
+  opacity: 0;
+  animation: feed-crumb 0.5s ease-in;
+}
+@keyframes feed-crumb {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translate(var(--dx), 70px) rotate(160deg);
+  }
+}
+@media (orientation: landscape) {
+  .feed {
+    grid-template: "stage table" minmax(0, 1fr) / minmax(0, 1fr) auto;
+    padding: calc(var(--sat) + 8px) 0 0 var(--sal);
+  }
+  .feed-pal {
+    margin-bottom: 0;
+  }
+  .feed-table {
+    margin-top: calc(-8px - var(--sat));
+    flex-direction: column;
+    height: auto;
+    width: calc(clamp(140px, 24vw, 260px) + var(--sar));
+    padding: 8px var(--sar) calc(8px + var(--sab)) 0;
+    border-top: 0;
+    border-left: 12px solid #e2ab78;
+  }
+  .feed-food {
+    width: min(28dvh, 22vw, 180px);
+  }
+}
+
+/* 動物診所 */
+.clinic {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  display: grid;
+  padding: calc(var(--sat) + 12px) var(--sar) 0 var(--sal);
+}
+.clinic-head {
+  grid-area: head;
+  position: relative;
+  min-height: 56px;
+  padding: 0 12px 0 80px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.clinic-title {
+  flex: 1;
+  font-size: 1.5rem;
+  font-weight: 900;
+  line-height: 1.2;
+}
+.clinic-hearts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 48px;
+  padding: 0 16px 0 12px;
+  border-radius: 999px;
+  background: #fff;
+  font-size: 1.4rem;
+}
+.clinic-hearts > svg {
+  width: 28px;
+}
+.clinic-room {
+  grid-template: "head" auto "bench" minmax(0, 1fr) / minmax(0, 1fr);
+}
+/* 直拿：上面一位、下面兩位，每一位都夠大；橫拿三位坐一排 */
+.clinic-bench {
+  grid-area: bench;
+  position: relative;
+  min-height: 0;
+  display: grid;
+  grid-template: repeat(2, minmax(0, 1fr)) / repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 0 8px calc(16px + var(--sab));
+}
+.clinic-seat {
+  position: relative;
+  grid-column: span 2;
+  min-height: 0;
+  container-type: size;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.clinic-seat:first-child {
+  grid-column: 2 / span 2;
+}
+/* 坐墊畫在腳下，泡泡跟著頭 */
+.clinic-sitter {
+  position: relative;
+  width: min(86cqw, 82cqh * 200 / 286);
+  aspect-ratio: 200 / 286;
+  margin-bottom: 4cqh;
+  transition: transform 0.12s;
+}
+.clinic-sitter::before {
+  content: "";
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  bottom: -3%;
+  height: 13%;
+  border-radius: 50%;
+  background: #ffca3a;
+  box-shadow: 0 5px 0 #db9e10;
+}
+.clinic-sitter > .pal {
+  position: relative;
+}
+.clinic-seat:active > .clinic-sitter {
+  transform: scale(0.95);
+}
+.clinic-bubble {
+  position: absolute;
+  z-index: 1;
+  width: clamp(48px, 42%, 72px);
+  top: 0;
+  left: 82%;
+  animation: bounce-slow 2.4s ease-in-out infinite;
+}
+.clinic-exam {
+  grid-template: "head" auto "stage" minmax(0, 1fr) "tray" auto / minmax(0, 1fr);
+}
+.clinic-exam .clinic-head {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.clinic-steps {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.clinic-step {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  padding: 8px;
+  border-radius: 18px;
+  background: rgb(255 255 255 / 0.55);
+}
+.clinic-step[data-on] {
+  background: #fff;
+  box-shadow: 0 0 0 4px #ffca3a;
+}
+.clinic-check {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #38b36a;
+  color: #fff;
+}
+.clinic-arrow {
+  width: 0;
+  border: 7px solid transparent;
+  border-left: 10px solid #fff;
+  border-right: 0;
+}
+.clinic-stage {
+  grid-area: stage;
+  position: relative;
+  min-height: 0;
+  container-type: size;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.clinic-pal {
+  position: relative;
+  width: min(90cqw, 98cqh * 200 / 286);
+  aspect-ratio: 200 / 286;
+}
+.clinic-body {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.clinic-body[data-oops] {
+  animation: wobble 0.45s ease-in-out;
+}
+.clinic-exam[data-well] .clinic-body {
+  animation: feed-joy 0.35s ease-in-out infinite alternate;
+  transform-origin: 50% 100%;
+}
+.clinic-target {
+  fill: rgb(255 202 58 / 0.35);
+  stroke: #fff;
+  stroke-width: 5;
+  stroke-dasharray: 9 8;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: clinic-pulse 0.6s ease-in-out infinite alternate;
+}
+@keyframes clinic-pulse {
+  to {
+    transform: scale(1.18);
+  }
+}
+.clinic-beat {
+  fill: none;
+  stroke: #f0629b;
+  stroke-width: 7;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: clinic-beat 0.65s ease-out both;
+}
+@keyframes clinic-beat {
+  to {
+    transform: scale(2.3);
+    opacity: 0;
+  }
+}
+.clinic-stick {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: bounce-in 0.35s ease-out;
+}
+.clinic-temp {
+  position: absolute;
+  z-index: 5;
+  top: 8%;
+  right: -4%;
+  padding: 6px 16px;
+  border-radius: 20px;
+  background: #fff;
+  color: #228049;
+  font-size: 2rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 5px 0 rgb(36 48 94 / 0.2);
+}
+.clinic-temp[data-hot] {
+  color: #c23540;
+}
+.clinic-lens {
+  position: absolute;
+  z-index: 5;
+  left: 50%;
+  bottom: 2%;
+  width: min(330px, 92cqw, 94cqh);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 14px solid #ffca3a;
+  background: #ffe2ea;
+  box-shadow: 0 10px 24px rgb(36 48 94 / 0.35);
+  transform: translateX(-50%);
+  animation: fade-lens 0.25s ease-out;
+}
+@keyframes fade-lens {
+  from {
+    opacity: 0;
+  }
+}
+.clinic-germ {
+  position: absolute;
+  width: 32%;
+  aspect-ratio: 1;
+  margin: -16% 0 0 -16%;
+  animation: clinic-wander 2.6s ease-in-out infinite;
+}
+@keyframes clinic-wander {
+  0%,
+  100% {
+    transform: translate(-7%, 5%) rotate(-10deg);
+  }
+  50% {
+    transform: translate(9%, -7%) rotate(12deg);
+  }
+}
+.clinic-tray {
+  grid-area: tray;
+  position: relative;
+  z-index: 10;
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  justify-content: space-evenly;
+  gap: 6px;
+  padding: 10px 10px calc(10px + var(--sab));
+  background: #fff;
+  border-radius: 28px 28px 0 0;
+  box-shadow: 0 -4px 0 rgb(36 48 94 / 0.1);
+  transition: opacity 0.2s;
+}
+.clinic-tray[data-bandaid] {
+  grid-template-columns: repeat(2, auto);
+}
+.clinic-tray[data-off] {
+  opacity: 0.45;
+}
+.clinic-tool {
+  width: clamp(88px, 12.5dvh, 120px);
+  aspect-ratio: 1;
+  padding: 6px;
+}
+/* 太久沒動就提示要拿哪個；拿錯了馬上提示 */
+.clinic-tool-next > svg {
+  animation: clinic-hint 0.9s ease-in-out 7s infinite;
+}
+.clinic-tool-now > svg {
+  animation: clinic-hint 0.9s ease-in-out infinite;
+}
+@keyframes clinic-hint {
+  0%,
+  100% {
+    transform: none;
+  }
+  30% {
+    transform: translateY(-10px) rotate(-7deg);
+  }
+  60% {
+    transform: translateY(0) rotate(7deg);
+  }
+}
+@media (orientation: landscape) {
+  .clinic-bench {
+    grid-template: minmax(0, 1fr) / repeat(3, minmax(0, 1fr));
+  }
+  .clinic-seat,
+  .clinic-seat:first-child {
+    grid-column: auto;
+  }
+  .clinic-exam {
+    grid-template: "head tray" auto "stage tray" minmax(0, 1fr) / minmax(0, 1fr) auto;
+    padding-right: 0;
+  }
+  .clinic-exam .clinic-head {
+    flex-direction: row;
+    align-items: center;
+  }
+  .clinic-tray,
+  .clinic-tray[data-bandaid] {
+    grid-template-columns: repeat(2, auto);
+    align-content: space-evenly;
+    margin-top: calc(-12px - var(--sat));
+    padding: calc(8px + var(--sat)) calc(12px + var(--sar)) calc(8px + var(--sab)) 12px;
+    border-radius: 28px 0 0 28px;
+  }
+  .clinic-tool {
+    width: clamp(88px, 27dvh, 150px);
   }
 }
