@@ -10,7 +10,7 @@ import { STAGES } from "@/lib/raiden/stages";
 import { MEDAL_VALUES, carryOver, consumeTicks, continueCarry, createStage, loopMul, nextLoopCarry, startCarry, step } from "@/lib/raiden/sim";
 import type { Carry, GameEvent, GameState } from "@/lib/raiden/sim";
 import { mergeHiScore, mergeProgress } from "@/lib/tank/score";
-import { mergeAxis } from "@/lib/raiden/stick";
+import { mergeAxis, RAIDEN_FEEL, RAIDEN_STICK_BOOST } from "@/lib/raiden/stick";
 import { buzz } from "@/lib/utils/haptics";
 import { drawGame } from "./raidenRender";
 import { BombIcon, RaidenTop, RaidenWeapons, type Hud } from "./RaidenHud";
@@ -415,8 +415,8 @@ export default function RaidenGame() {
           dy += KEY_Y[k] ?? 0;
         });
         const stick = stickRef.current;
-        const mx = mergeAxis(Math.sign(dx), stick.dx);
-        const my = mergeAxis(Math.sign(dy), stick.dy);
+        const mx = mergeAxis(Math.sign(dx), stick.dx, RAIDEN_STICK_BOOST);
+        const my = mergeAxis(Math.sign(dy), stick.dy, RAIDEN_STICK_BOOST);
         for (let i = 0; i < steps; i++) {
           const t = targetRef.current;
           step(
@@ -535,6 +535,7 @@ export default function RaidenGame() {
 
         <Stick
           className="raiden-stick"
+          feel={RAIDEN_FEEL}
           onMove={(dx, dy) => {
             stickRef.current = { dx, dy };
           }}

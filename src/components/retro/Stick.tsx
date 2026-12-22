@@ -1,20 +1,16 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { stickVector } from "@/lib/raiden/stick";
-import { followOrigin } from "@/lib/tank/input";
+import { CITY_FEEL, moveStick, type StickFeel } from "@/lib/raiden/stick";
 import { buzz } from "@/lib/utils/haptics";
-
-/** 搖桿頭最多離中心多遠（佔底座半徑的比例） */
-const TRAVEL = 0.55;
-/** 手指離中心超過幾倍底座半徑時，底座跟著手指走 */
-const REACH = 1.15;
 
 interface StickProps {
   /** 方向 -1～1（往下、往右是正）；放開時給 0,0 */
   onMove: (dx: number, dy: number) => void;
   /** 感應區的位置與大小；搖桿平常停在裡面（.retro-stick-zone 決定靠哪邊） */
   className?: string;
+  /** 手感：行程多長、回頭多快 */
+  feel?: StickFeel;
 }
 
 const REST = { ox: 0, oy: 0, kx: 0, ky: 0 };
@@ -24,7 +20,7 @@ const REST = { ox: 0, oy: 0, kx: 0, ky: 0 };
  * 感應區裡按哪裡，底座就移到手指底下，不用低頭找；滑太遠時底座跟著走，隨時都能馬上回頭。
  * 自己吃掉 pointerdown，不會同時觸發「畫面任何地方拖曳」。
  */
-export default function Stick({ onMove, className = "" }: StickProps) {
+export default function Stick({ onMove, className = "", feel = CITY_FEEL }: StickProps) {
   const baseRef = useRef<HTMLDivElement>(null);
   const pointer = useRef<number | null>(null);
   /** 底座原本的中心、現在的中心、半徑 */
@@ -34,17 +30,11 @@ export default function Stick({ onMove, className = "" }: StickProps) {
 
   const update = (cx: number, cy: number) => {
     const a = at.current;
-    const o = followOrigin(a.x, a.y, cx, cy, a.r * REACH);
-    a.x = o.x;
-    a.y = o.y;
-    const radius = a.r * TRAVEL;
-    const dx = cx - a.x;
-    const dy = cy - a.y;
-    const d = Math.hypot(dx, dy);
-    const k = d > radius ? radius / d : 1;
-    setPos({ ox: a.x - a.rx, oy: a.y - a.ry, kx: dx * k, ky: dy * k });
-    const v = stickVector(dx, dy, radius);
-    onMove(v.dx, v.dy);
+    const s = moveStick(a, cx, cy, a.r, feel);
+    a.x = s.x;
+    a.y = s.y;
+    onMove(s.dx, s.dy);
+    setPos({ ox: a.x - a.rx, oy: a.y - a.ry, kx: s.kx, ky: s.ky });
   };
 
   const release = (e: React.PointerEvent) => {

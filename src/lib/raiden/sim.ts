@@ -137,7 +137,7 @@ export interface Input {
   /** 觸控拖曳：飛機要去的位置；null 代表沒在拖 */
   tx: number | null;
   ty: number | null;
-  /** 鍵盤方向 -1～1 */
+  /** 移動方向：鍵盤 -1～1，搖桿推到底可以更快（RAIDEN_STICK_BOOST） */
   dx: number;
   dy: number;
   bomb: boolean;
