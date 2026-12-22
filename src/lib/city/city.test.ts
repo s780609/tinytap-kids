@@ -14,7 +14,9 @@ import {
   exitsAt,
   hasLights,
   isRoadIndex,
+  isLampTile,
   isSolid,
+  lampFacing,
   lightFor,
   tileAt,
 } from "./map.ts";
@@ -834,4 +836,17 @@ test("直升機：通緝三顆星出動、飛過來照著你；通緝解除就�
   s.wanted = 0;
   for (let i = 0; i < 900 && s.heli; i++) step(s, idle, []);
   assert.equal(s.heli, null, "飛回警察局");
+});
+
+test("路燈的燈臂都朝向馬路", () => {
+  let n = 0;
+  for (let ty = 0; ty < MAP_N; ty++) {
+    for (let tx = 0; tx < MAP_N; tx++) {
+      if (!isLampTile(tx, ty)) continue;
+      const [dx, dy] = lampFacing(tx, ty);
+      assert.ok(isRoadIndex(dx !== 0 ? tx + dx : ty + dy), `(${tx}, ${ty})`);
+      n++;
+    }
+  }
+  assert.ok(n > 0);
 });

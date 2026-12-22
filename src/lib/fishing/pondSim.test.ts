@@ -5,6 +5,7 @@ import { getBait } from "./bait.ts";
 import { isBig } from "./fishSize.ts";
 import { getScene } from "./scenes.ts";
 import {
+  REEL_PULL,
   castHook,
   changeFish,
   createPond,
@@ -12,6 +13,7 @@ import {
   keepCatch,
   openTreasure,
   pondKinds,
+  reelProgress,
   reelTo,
   releaseInto,
   stepPond,
@@ -306,4 +308,31 @@ test("放生：從池塘左邊游進來，大小跟原本一樣", () => {
   assert.equal(sim.swimmers[sim.swimmers.length - 1], s);
   assert.equal(hasBigFish(sim), sim.swimmers.some((f) => !f.leaving && (f === s || isBig(f.kind, f.cm))));
   assert.ok(releaseInto(sim, "crab", undefined, env.rand).cm !== undefined, "沒量過的會補量");
+});
+
+test("收線：捲多少線，鉤子和魚就往竿尖靠近多少，倒著轉也算", () => {
+  for (const dir of [1, -1]) {
+    const env = makeEnv(11);
+    const sim = createPond(0, env.allowed, env.rand);
+    place(sim, "koi", 0.3, 0.3);
+    castHook(sim, 0.3, 0.3, env);
+    runUntil(sim, env, "bite");
+    const start = { x: sim.hook.x, y: sim.hook.y };
+    const out: PondEvent[] = [];
+    const settle = () => {
+      for (let i = 0; i < 90; i++) stepPond(sim, DT, env, out);
+    };
+    settle();
+    assert.equal(reelProgress(sim), 0);
+    assert.ok(Math.abs(sim.hook.x - start.x) < 0.02 && Math.abs(sim.hook.y - start.y) < 0.02, "沒轉就不會動");
+    let far = env.tipY - sim.hook.y;
+    const half = (sim.reelNeeded * 360) / 2;
+    reelTo(sim, dir * half, out);
+    settle();
+    assert.ok(Math.abs(reelProgress(sim) - 0.5) < 1e-9);
+    assert.ok(env.tipY - sim.hook.y < far - 0.1, "有拉近");
+    far = env.tipY - sim.hook.y;
+    assert.ok(Math.abs(far - (env.tipY - start.y) * (1 - 0.5 * REEL_PULL)) < 0.03);
+    assert.ok(Math.abs(sim.hooked!.x - sim.hook.x) < 0.1, "魚跟著鉤子");
+  }
 });

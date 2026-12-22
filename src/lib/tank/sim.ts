@@ -187,6 +187,14 @@ export function carryOver(s: GameState): Carry {
   };
 }
 
+/**
+ * 接關：從同一關開頭重來，分數從 0 算、命補滿，子彈等級是進這一關時的樣子，
+ * 不用從一顆星都沒有重新打起。
+ */
+export function continueCarry(cfg: DifficultyConfig, entry: Carry): Carry {
+  return { score: 0, lives: cfg.lives, stars: entry.stars, nextLifeIdx: 0, streak: 0 };
+}
+
 // ───────── 內部 ─────────
 
 function addScore(s: GameState, points: number, x: number, y: number): void {

@@ -1,4 +1,5 @@
 import { ANIMALS } from "@/components/svg/animals";
+import type { Tone } from "@/components/ui/tones";
 import DinoArt from "@/components/toddler/dino/DinoArt";
 import FishArt from "@/components/toddler/fish/FishArt";
 import { CatchIcon } from "@/components/toddler/fishing/CatchIcon";
@@ -26,8 +27,8 @@ const SCENE_SHADOW: React.CSSProperties = { filter: "grayscale(1) contrast(1.25)
 export interface MemoryLevel {
   id: string;
   title: string;
-  emoji: string;
-  color: string;
+  /** 牌背與選單卡片的顏色 */
+  tone: Tone;
   /** 翻開後圖佔牌面多大（0～1）；有背景的圖幾乎鋪滿整張牌 */
   iconScale: number;
   items: MemoryItem[];
@@ -72,17 +73,16 @@ const fishSceneItems: MemoryItem[] = FISHES.map((f) => ({
 }));
 
 export const MEMORY_LEVELS: MemoryLevel[] = [
-  { id: "farm", title: "農場", emoji: "🐄", color: "#8BC34A", iconScale: 0.66, items: animalItems("farm") },
-  { id: "zoo", title: "動物園", emoji: "🦁", color: "#FFA726", iconScale: 0.66, items: animalItems("zoo") },
-  { id: "dino", title: "恐龍", emoji: "🦖", color: "#66BB6A", iconScale: 0.86, items: dinoItems },
-  { id: "sea", title: "海裡的朋友", emoji: "🐳", color: "#29B6F6", iconScale: 0.7, items: seaItems },
-  { id: "fish", title: "海底世界", emoji: "🐠", color: "#5C6BC0", iconScale: 0.86, items: fishSceneItems },
+  { id: "farm", title: "農場", tone: "green", iconScale: 0.78, items: animalItems("farm") },
+  { id: "zoo", title: "動物園", tone: "orange", iconScale: 0.78, items: animalItems("zoo") },
+  { id: "dino", title: "恐龍", tone: "teal", iconScale: 0.9, items: dinoItems },
+  { id: "sea", title: "海裡的朋友", tone: "blue", iconScale: 0.8, items: seaItems },
+  { id: "fish", title: "海底世界", tone: "purple", iconScale: 0.9, items: fishSceneItems },
   {
     id: "mix",
     title: "大集合",
-    emoji: "🌈",
-    color: "#EC407A",
-    iconScale: 0.66,
+    tone: "pink",
+    iconScale: 0.78,
     items: [...animalItems("farm"), ...animalItems("zoo"), ...seaItems, ...dinoItems],
   },
 ];

@@ -1,18 +1,14 @@
 "use client";
 
-import {
-  DEX_TYPES,
-  SIZED_TYPES,
-  bigMedalCount,
-  dexCount,
-  hasBigMedal,
-  isDexComplete,
-  type FishDex,
-} from "@/lib/fishing/fishDex";
+import { useState } from "react";
+import { Star } from "@/components/ui/icons";
+import { Sheet } from "@/components/ui/kit";
+import { DEX_TYPES, SIZED_TYPES, bigMedalCount, dexCount, hasBigMedal, isDexComplete, type FishDex } from "@/lib/fishing/fishDex";
 import type { CatchType } from "@/lib/fishing/fishingLogic";
 import { sizeText } from "@/lib/fishing/fishSize";
 import { scenesWith } from "@/lib/fishing/scenes";
 import { CatchIcon } from "./CatchIcon";
+import { FishIcon } from "./fishIcons";
 
 interface FishDexDialogProps {
   dex: FishDex;
@@ -20,98 +16,95 @@ interface FishDexDialogProps {
   onClose: () => void;
 }
 
-/** 魚類圖鑑：沒釣過的是灰色剪影，釣到了才亮起來；記著每一種釣過最大的一隻，夠大的有獎章 */
-export default function FishDexDialog({ dex, onPick, onClose }: FishDexDialogProps) {
-  const count = dexCount(dex);
-  const complete = isDexComplete(dex);
-  const medals = bigMedalCount(dex);
+/** 還沒釣到的只看得到影子 */
+const SHADOW: React.CSSProperties = { filter: "brightness(0)", opacity: 0.22 };
 
+/** 點了哪一種，就在上面的水裡放大看：最大釣過多長、在哪種天氣出現 */
+function Stage({ type, dex }: { type: CatchType; dex: FishDex }) {
+  const found = (dex.caught[type.kind] ?? 0) > 0;
+  const best = dex.best[type.kind];
+  const scenes = scenesWith(type.kind);
   return (
-    <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 backdrop-blur-sm"
-      onClick={onClose}
-    >
-      <div
-        className="bg-white rounded-3xl p-5 shadow-2xl animate-bounce-in w-[360px] max-w-[92vw] max-h-[85vh] overflow-y-auto"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h2 className="text-2xl font-black text-[#4FC3F7] text-center">📖 魚類圖鑑</h2>
-        <p className="text-center font-bold text-[#FFB74D] mb-1">
-          已收集 {count} / {DEX_TYPES.length}
-          <span className="ml-3 text-[#EF6C00]">
-            🏅 大魚 {medals} / {SIZED_TYPES.length}
-          </span>
-        </p>
-        <div className="h-3 rounded-full bg-gray-100 overflow-hidden mb-3">
-          <div
-            className="h-full bg-gradient-to-r from-[#4FC3F7] to-[#81C784] transition-all"
-            style={{ width: `${(count / DEX_TYPES.length) * 100}%` }}
-          />
-        </div>
-        {complete && (
-          <div className="mb-3 rounded-2xl bg-[#FFF8E1] text-center py-2 font-black text-[#F9A825] animate-bounce-in">
-            🏆 全部收集完成！你是釣魚高手！
-          </div>
+    <div className="fishing-stage">
+      <CatchIcon key={type.kind} kind={type.kind} size={104} className="fishing-stage-fish" style={found ? undefined : { ...SHADOW, opacity: 0.4 }} />
+      <div className="flex-1 min-w-0">
+        <h3 className="flex items-center gap-1 text-2xl font-black leading-tight">
+          {found ? type.label : "這是誰呢？"}
+          {hasBigMedal(dex, type.kind) && <FishIcon id="medal" size={30} />}
+        </h3>
+        {found && (
+          <p className="text-base font-bold">
+            釣到 {dex.caught[type.kind]} 次{best !== undefined && `，最大 ${sizeText(best)}`}
+          </p>
         )}
-        <div className="grid grid-cols-3 gap-2">
-          {DEX_TYPES.map((type) => {
-            const n = dex.caught[type.kind] ?? 0;
-            const found = n > 0;
-            const best = dex.best[type.kind];
-            const medal = hasBigMedal(dex, type.kind);
-            return (
-              <button
-                key={type.kind}
-                type="button"
-                disabled={!found}
-                onClick={() => onPick(type)}
-                className={`relative rounded-2xl p-2 flex flex-col items-center active:scale-95 transition-transform ${
-                  found ? (type.isRare ? "bg-[#FFF8E1]" : "bg-[#E1F5FE]") : "bg-gray-100"
-                }`}
-              >
-                {type.isRare && (
-                  <span className="absolute top-1 right-1.5 text-xs" aria-label="稀有">
-                    ⭐
-                  </span>
-                )}
-                {medal && (
-                  <span className="absolute top-1 left-1.5 text-base leading-none" aria-label="大魚獎章">
-                    🏅
-                  </span>
-                )}
-                <span className="h-14 flex items-center">
-                  <CatchIcon
-                    kind={type.kind}
-                    size={52}
-                    style={found ? undefined : { filter: "brightness(0)", opacity: 0.18 }}
-                  />
+        <p className="flex flex-wrap items-center gap-1 mt-1 text-sm font-bold">
+          {scenes.length > 0 ? (
+            <>
+              常出現在
+              {scenes.map((s) => (
+                <span key={s.id} className="fishing-weather" role="img" aria-label={s.label}>
+                  <FishIcon id={s.id} size={24} />
                 </span>
-                <span className={`text-sm font-black ${found ? "text-gray-700" : "text-gray-300"}`}>
-                  {found ? type.label : "？？？"}
-                </span>
-                <span className="text-xs font-bold text-[#FFB74D] h-4">{found ? `× ${n}` : ""}</span>
-                {/* 釣過最大的一隻 */}
-                <span className="text-[11px] font-bold text-[#0277BD] h-4 whitespace-nowrap">
-                  {found && best !== undefined ? `最大 ${sizeText(best)}` : ""}
-                </span>
-                {/* 在哪種天氣出現（稀有的到處都可能遇到） */}
-                <span className="text-xs leading-tight min-h-4 text-center" aria-label="出現的天氣">
-                  {scenesWith(type.kind)
-                    .map((sc) => sc.emoji)
-                    .join("")}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="mt-4 w-full py-3 rounded-2xl bg-[#4FC3F7] text-white font-bold text-lg active:scale-95 transition-transform"
-        >
-          好
-        </button>
+              ))}
+            </>
+          ) : (
+            "很稀有，什麼天氣都可能遇到"
+          )}
+        </p>
       </div>
     </div>
+  );
+}
+
+/** 魚類圖鑑：沒釣過的是影子，釣到了才亮起來；記著每一種釣過最大的一隻，夠大的有獎章 */
+export default function FishDexDialog({ dex, onPick, onClose }: FishDexDialogProps) {
+  const count = dexCount(dex);
+  const [picked, setPicked] = useState<CatchType>(() => DEX_TYPES.find((t) => (dex.caught[t.kind] ?? 0) > 0) ?? DEX_TYPES[0]);
+
+  return (
+    <Sheet title={isDexComplete(dex) ? "圖鑑收集完成！" : "魚類圖鑑"} onClose={onClose} wide>
+      <Stage type={picked} dex={dex} />
+      <div className="flex items-center gap-3 my-3 font-black">
+        <span className="fishing-progress" aria-hidden>
+          <span style={{ width: `${(count / DEX_TYPES.length) * 100}%` }} />
+        </span>
+        <span>
+          {count}/{DEX_TYPES.length}
+        </span>
+        <span className="flex items-center gap-0.5" aria-label={`大魚獎章 ${bigMedalCount(dex)} 個`}>
+          <FishIcon id="medal" size={24} />
+          {bigMedalCount(dex)}/{SIZED_TYPES.length}
+        </span>
+      </div>
+      <div className="fishing-dex">
+        {DEX_TYPES.map((type) => {
+          const n = dex.caught[type.kind] ?? 0;
+          return (
+            <button
+              key={type.kind}
+              type="button"
+              aria-pressed={type === picked}
+              aria-label={n > 0 ? type.label : "還沒釣到"}
+              onClick={() => {
+                setPicked(type);
+                if (n > 0) onPick(type);
+              }}
+              className="fishing-dex-card"
+              data-found={n > 0 || undefined}
+              data-rare={type.isRare || undefined}
+            >
+              {type.isRare && (
+                <span className="absolute top-1 right-1">
+                  <Star on={n > 0} size={18} />
+                </span>
+              )}
+              {hasBigMedal(dex, type.kind) && <FishIcon id="medal" size={24} className="absolute top-1 left-1" />}
+              <CatchIcon kind={type.kind} size={58} style={n > 0 ? undefined : SHADOW} />
+              <span className="text-sm font-black">{n > 0 ? type.label : "？"}</span>
+            </button>
+          );
+        })}
+      </div>
+    </Sheet>
   );
 }

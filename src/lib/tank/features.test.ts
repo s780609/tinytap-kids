@@ -13,6 +13,7 @@ import {
   step,
   tally,
   carryOver,
+  continueCarry,
   bossHpFor,
   BLAST_CHAIN_TICKS,
   GRENADE_BOSS_DAMAGE,
@@ -570,4 +571,11 @@ test("黏性十字鍵：斜角附近不會抖動，明顯換方向才換軸，�
   // 同一軸上的反方向立刻換
   assert.equal(dirFromPadSticky(-30, -33, R, 1), 3);
   assert.equal(dirFromPadSticky(10, 40, R, 0), 2);
+});
+
+test("接關：分數歸零、命補滿，子彈等級是進關時的樣子", () => {
+  const entry = { score: 9900, lives: 1, stars: 2 as const, nextLifeIdx: 1, streak: 3 };
+  for (const cfg of Object.values(DIFFICULTIES)) {
+    assert.deepEqual(continueCarry(cfg, entry), { score: 0, lives: cfg.lives, stars: 2, nextLifeIdx: 0, streak: 0 });
+  }
 });

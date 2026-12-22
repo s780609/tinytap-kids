@@ -235,6 +235,24 @@ export function EggHalf({
   );
 }
 
+/** 殼快裂開時，縫裡黑黑的、有一雙眼睛在眨（畫在上下兩半中間） */
+export function EggEyes({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 200 240" className={className} aria-hidden>
+      <path d="M22 84 Q100 66 178 84 L186 132 L14 132Z" fill="#4A3527" />
+      <g className="hatch-eyes">
+        {[78, 122].map((x) => (
+          <g key={x}>
+            <circle cx={x} cy={100} r={13} fill="#fff" />
+            <circle cx={x + 1} cy={102} r={7.5} fill="#24305E" />
+            <circle cx={x + 4} cy={99} r={2.6} fill="#fff" />
+          </g>
+        ))}
+      </g>
+    </svg>
+  );
+}
+
 export function Nest({ className, style }: { className?: string; style?: React.CSSProperties }) {
   return (
     <svg viewBox="0 0 300 110" className={className} style={style} aria-hidden>

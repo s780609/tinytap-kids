@@ -30,7 +30,7 @@ export interface Effect {
   color: string;
 }
 
-const CONFETTI_COLORS = ["#FF69B4", "#FFD54F", "#4FC3F7", "#81C784", "#FF8A65", "#BA68C8"];
+const CONFETTI_COLORS = ["#F0629B", "#FFCA3A", "#3D8BFD", "#38B36A", "#FF8A3D", "#8465E8"];
 const GRAVITY = 900;
 
 function make(kind: EffectKind, x: number, y: number, partial: Partial<Effect> = {}): Effect {
@@ -126,8 +126,8 @@ export function confetti(w: number, count = 90, rand: () => number = Math.random
 }
 
 /** 浮標上方跳出的「！」 */
-export function exclaim(x: number, y: number): Effect {
-  return make("exclaim", x, y, { size: 40, life: 1.4, color: "#EF5350" });
+export function exclaim(x: number, y: number, size = 40): Effect {
+  return make("exclaim", x, y, { size, life: 1.4, color: "#F2545B" });
 }
 
 /** 冒出來的小愛心（魚喜歡這個餌、吃到飼料） */

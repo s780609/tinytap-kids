@@ -57,7 +57,7 @@ export function recipePeak(recipe: VoiceRecipe): number {
 export interface Timbre {
   id: string;
   name: string;
-  /** 按鈕上的圖示：emoji，或 "xylophone" 這種由畫面自己畫的名字 */
+  /** 按鈕上的圖（畫在 PianoIcons.tsx） */
   icon: string;
   /** 玩具鋼琴外殼的顏色、深色點綴 */
   body: string;
@@ -71,7 +71,7 @@ export const TIMBRES: Timbre[] = [
   {
     id: "piano",
     name: "鋼琴",
-    icon: "🎹",
+    icon: "piano",
     body: "#E53935",
     trim: "#B71C1C",
     recipe: {
@@ -101,7 +101,7 @@ export const TIMBRES: Timbre[] = [
   {
     id: "musicbox",
     name: "音樂盒",
-    icon: "🔔",
+    icon: "musicbox",
     body: "#26A69A",
     trim: "#00796B",
     recipe: {
@@ -116,7 +116,7 @@ export const TIMBRES: Timbre[] = [
   {
     id: "cat",
     name: "小貓",
-    icon: "🐱",
+    icon: "cat",
     body: "#F06292",
     trim: "#C2185B",
     sample: "/sounds/animals/cat.mp3",
@@ -124,7 +124,7 @@ export const TIMBRES: Timbre[] = [
   {
     id: "bird",
     name: "小鳥",
-    icon: "🐦",
+    icon: "bird",
     body: "#42A5F5",
     trim: "#1565C0",
     recipe: {

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clearedRatio, createGrid, regionRatio, wipeAt, wipeLine } from "./wipeGrid.ts";
+import { DONE_RATIO, brushRadius, clearedRatio, createGrid, regionRatio, wipeAt, wipeLine } from "./wipeGrid.ts";
 import { COVER_FLECKS, COVER_KINDS, PEEK_RATIO, WIPE_SCENES, faceBox, nextScene } from "./wipeScenes.ts";
 
 test("createGrid 依畫面大小與格子大小算出欄列，一開始都沒擦", () => {
@@ -48,6 +48,19 @@ test("整個畫面擦過後比例為 1", () => {
   assert.equal(clearedRatio(g), 1);
 });
 
+test("擦的粗細跟著窗戶大小：手機上至少 92px 寬，來回幾下就擦得完", () => {
+  assert.ok(brushRadius(320, 480) >= 46);
+  assert.ok(brushRadius(620, 330) >= 46);
+  assert.ok(brushRadius(900, 700) > brushRadius(362, 740));
+  assert.ok(brushRadius(3000, 3000) <= 88);
+  // 直拿手機左右來回擦六趟，就到自動刮乾淨的門檻
+  const [w, h] = [362, 740];
+  const g = createGrid(w, h, 24);
+  const r = brushRadius(w, h);
+  for (let i = 0; i < 6; i++) wipeLine(g, 40, 60 + i * 115, w - 40, 60 + i * 115, r);
+  assert.ok(clearedRatio(g) >= DONE_RATIO, `${clearedRatio(g)}`);
+});
+
 test("regionRatio 只算矩形範圍裡擦掉的比例，範圍超出畫面也不會出錯", () => {
   const g = createGrid(100, 100, 10);
   assert.equal(regionRatio(g, 0, 0, 100, 100), 0);
@@ -78,5 +91,5 @@ test("場景照順序輪替，五種遮蓋物都會出現，每種都有碎屑�
 
 test("faceBox 置中、用短邊算大小；擦開臉的門檻比整片擦完低", () => {
   assert.deepEqual(faceBox(200, 400, 0.5), [50, 150, 150, 250]);
-  assert.ok(PEEK_RATIO > 0 && PEEK_RATIO < 0.65);
+  assert.ok(PEEK_RATIO > 0 && PEEK_RATIO < DONE_RATIO);
 });

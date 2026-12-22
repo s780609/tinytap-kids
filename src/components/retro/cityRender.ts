@@ -13,6 +13,7 @@ import {
   entryPoint,
   hasLights,
   isLampTile,
+  lampFacing,
   isRoadIndex,
   lightFor,
   tileAt,
@@ -21,8 +22,14 @@ import {
   type SpotKind,
 } from "@/lib/city/map";
 import { CAR_SPECS, darkness, findCar, forwardSpeed, hasSiren, type Car, type GameState, type Ped } from "@/lib/city/sim";
+import { GUIDE_COLOR, SPOT_LOOK, TARGET_COLOR, drawSpotIcon, type Guide } from "./cityMapRender";
 
 type Ctx = CanvasRenderingContext2D;
+
+const LIGHT_COLORS = { green: "#00E676", yellow: "#FFD600", red: "#FF1744" } as const;
+const DIRS: Dir[] = [0, 1, 2, 3];
+const DIR_X = [1, 0, -1, 0];
+const DIR_Y = [0, 1, 0, -1];
 
 export interface Camera {
   x: number;
@@ -315,7 +322,7 @@ function drawBuilding(ctx: Ctx, b: Building, cam: Camera, time: number, dark: nu
     ctx.fillRect(X0 + 8, Y0 + 8, w - 16, h - 16);
     ctx.fillStyle = "#FFFFFF";
     const size = Math.min(26, h * 0.34, (w - 28) / b.sign.length);
-    ctx.font = `bold ${size}px sans-serif`;
+    ctx.font = `800 ${size}px "TinyTap", sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(b.sign, cx, cy);
@@ -420,7 +427,7 @@ function drawBuilding(ctx: Ctx, b: Building, cam: Camera, time: number, dark: nu
       ctx.lineWidth = 2;
       ctx.stroke();
       ctx.fillStyle = "#FFFFFF";
-      ctx.font = `bold ${r * 1.1}px sans-serif`;
+      ctx.font = `800 ${r * 1.1}px "TinyTap", sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText("H", cx, cy + 1);
@@ -851,18 +858,6 @@ function drawPed(ctx: Ctx, p: Ped, time: number) {
 /** 一盞燈：位置、半徑、亮度 */
 type Light = [number, number, number, number];
 
-const SPOT_LOOK: Record<SpotKind, { color: string; icon: string }> = {
-  garage: { color: "#00E5FF", icon: "🔧" },
-  delivery: { color: "#FFAB40", icon: "📦" },
-  race: { color: "#E040FB", icon: "🏁" },
-};
-
-const TARGET_COLOR = "#FFEA00";
-const LIGHT_COLORS = { green: "#00E676", yellow: "#FFD600", red: "#FF1744" } as const;
-const DIRS: Dir[] = [0, 1, 2, 3];
-const DIR_X = [1, 0, -1, 0];
-const DIR_Y = [0, 1, 0, -1];
-
 /** 城市是一座島：地圖外面是沙灘和海 */
 function drawSea(ctx: Ctx, cam: Camera, halfW: number, halfH: number, time: number) {
   if (cam.x - halfW >= 0 && cam.y - halfH >= 0 && cam.x + halfW <= WORLD && cam.y + halfH <= WORLD) return;
@@ -1043,6 +1038,32 @@ function drawHeli(ctx: Ctx, s: GameState, cam: Camera, time: number, dark: numbe
   ctx.restore();
 }
 
+function drawLamp(ctx: Ctx, x: number, y: number, angle: number, on: boolean) {
+  ctx.save();
+  ctx.translate(x + 2, y + 3);
+  ctx.rotate(angle);
+  ctx.fillStyle = "rgba(0,0,0,0.2)";
+  ctx.fillRect(0, -1.5, 18, 3);
+  ctx.restore();
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.fillStyle = "#4A5568";
+  ctx.beginPath();
+  ctx.arc(0, 0, 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillRect(0, -1.2, 11, 2.4);
+  ctx.fillStyle = "#2F3747";
+  ctx.beginPath();
+  ctx.roundRect(9, -3.8, 11, 7.6, 3.5);
+  ctx.fill();
+  ctx.fillStyle = on ? "#FFF3C4" : "#DDE5EE";
+  ctx.beginPath();
+  ctx.roundRect(11, -2.2, 7, 4.4, 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 let lightSprite: HTMLCanvasElement | null = null;
 let warmSprite: HTMLCanvasElement | null = null;
 let nightCanvas: HTMLCanvasElement | null = null;
@@ -1103,17 +1124,27 @@ function drawNight(ctx: Ctx, cam: Camera, scale: number, w: number, h: number, d
   ctx.globalCompositeOperation = "source-over";
 }
 
-/** 目標不在畫面上時，在畫面邊緣畫一個指過去的箭頭和距離 */
-function drawObjectiveArrow(ctx: Ctx, s: GameState, cam: Camera, scale: number, w: number, h: number, dpr: number, time: number) {
-  const m = s.mission;
-  if (!m) return;
-  const sx = w / 2 + (m.target.x - cam.x) * scale;
-  const sy = h / 2 + (m.target.y - cam.y) * scale;
-  // 避開上面的資訊列和下面的搖桿、按鈕
-  const bx0 = 48;
-  const bx1 = w - 48;
-  const by0 = Math.min(150, h * 0.3);
-  const by1 = h - Math.min(190, h * 0.35);
+/** 目標不在畫面上時，在畫面邊緣畫一個指過去的箭頭和距離；給 spot 時中間放那個地點的圖示 */
+function drawArrowTo(
+  ctx: Ctx,
+  target: { x: number; y: number },
+  look: { color: string; spot?: SpotKind },
+  cam: Camera,
+  scale: number,
+  w: number,
+  h: number,
+  dpr: number,
+  time: number
+) {
+  const sx = w / 2 + (target.x - cam.x) * scale;
+  const sy = h / 2 + (target.y - cam.y) * scale;
+  // 避開上面的資訊列、小地圖和下面的搖桿、按鈕
+  // 橫拿的手機上下不夠高，改成左右讓開
+  const low = w > h && h < 560;
+  const bx0 = low ? 270 : 56;
+  const bx1 = w - bx0;
+  const by0 = low ? 120 : Math.min(250, h * 0.36);
+  const by1 = h - (low ? 50 : Math.min(250, h * 0.36));
   if (sx > bx0 && sx < bx1 && sy > by0 && sy < by1) return;
   const cx = w / 2;
   const cy = (by0 + by1) / 2;
@@ -1132,7 +1163,8 @@ function drawObjectiveArrow(ctx: Ctx, s: GameState, cam: Camera, scale: number, 
   ctx.save();
   ctx.translate(ax + dx * Math.sin(time * 6) * 4, ay + dy * Math.sin(time * 6) * 4);
   ctx.rotate(ang);
-  ctx.fillStyle = TARGET_COLOR;
+  if (look.spot) ctx.translate(12, 0);
+  ctx.fillStyle = look.color;
   ctx.strokeStyle = "rgba(0,0,0,0.75)";
   ctx.lineWidth = 3;
   ctx.lineJoin = "round";
@@ -1145,20 +1177,38 @@ function drawObjectiveArrow(ctx: Ctx, s: GameState, cam: Camera, scale: number, 
   ctx.stroke();
   ctx.fill();
   ctx.restore();
-  const meters = Math.round(Math.hypot(m.target.x - cam.x, m.target.y - cam.y) / 10);
-  ctx.font = "bold 13px sans-serif";
+  if (look.spot) drawSpotIcon(ctx, look.spot, ax - dx * 12, ay - dy * 12, 15);
+  const back = look.spot ? 42 : 30;
+  const meters = Math.round(Math.hypot(target.x - cam.x, target.y - cam.y) / 10);
+  ctx.font = '800 15px "TinyTap", sans-serif';
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.strokeStyle = "rgba(0,0,0,0.75)";
   ctx.lineWidth = 3;
   ctx.fillStyle = "#FFFFFF";
-  ctx.strokeText(`${meters}m`, ax - dx * 30, ay - dy * 30);
-  ctx.fillText(`${meters}m`, ax - dx * 30, ay - dy * 30);
+  ctx.strokeText(`${meters}m`, ax - dx * back, ay - dy * back);
+  ctx.fillText(`${meters}m`, ax - dx * back, ay - dy * back);
 }
 
 // ---------- 主畫面 ----------
 
-export function drawGame(ctx: Ctx, s: GameState, cam: Camera, fx: Fx[], w: number, h: number, dpr: number, time: number): void {
+export interface Look {
+  shirt: string;
+  cap: string;
+}
+
+export function drawGame(
+  ctx: Ctx,
+  s: GameState,
+  cam: Camera,
+  fx: Fx[],
+  w: number,
+  h: number,
+  dpr: number,
+  time: number,
+  look: Look,
+  guide: Guide | null = null
+): void {
   const scale = cameraScale(cam, w, h);
   const dark = darkness(s.tick);
   const night = dark > 0.03;
@@ -1197,16 +1247,14 @@ export function drawGame(ctx: Ctx, s: GameState, cam: Camera, fx: Fx[], w: numbe
 
   // 修車廠、接工作的光圈（工作進行中時，接工作的光圈先變淡）
   const mission = s.mission;
+  if (guide?.picked && !mission && inView(guide.x, guide.y, 80)) drawRing(ctx, guide.x, guide.y, 34, GUIDE_COLOR, time);
   for (const sp of s.map.spots) {
     if (!inView(sp.x, sp.y)) continue;
     const look = SPOT_LOOK[sp.kind];
     const alpha = mission && sp.kind !== "garage" ? 0.35 : 1;
     drawRing(ctx, sp.x, sp.y, 30, look.color, time, alpha);
     ctx.globalAlpha = alpha;
-    ctx.font = "22px sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(look.icon, sp.x, sp.y + 1);
+    drawSpotIcon(ctx, sp.kind, sp.x, sp.y, 13);
     ctx.globalAlpha = 1;
     lights.push([sp.x, sp.y, 60, 0.85]);
   }
@@ -1261,7 +1309,7 @@ export function drawGame(ctx: Ctx, s: GameState, cam: Camera, fx: Fx[], w: numbe
       ctx.lineWidth = 1.5;
       ctx.stroke();
       ctx.fillStyle = "#7a4a00";
-      ctx.font = "bold 9px sans-serif";
+      ctx.font = '800 9px "TinyTap", sans-serif';
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText("$", cn.x, cn.y + bob + 0.5);
@@ -1303,8 +1351,8 @@ export function drawGame(ctx: Ctx, s: GameState, cam: Camera, fx: Fx[], w: numbe
     }
     ctx.globalAlpha = 1 - inT;
     const punch = pl.punch > 0 ? Math.sin(((16 - pl.punch) / 16) * Math.PI) : 0;
-    drawPerson(ctx, pl.x, pl.y, pl.angle, "#00C853", "#3E2723", pl.phase, pl.moving, pl.down > 0, time, {
-      cap: "#E53935",
+    drawPerson(ctx, pl.x, pl.y, pl.angle, look.shirt, "#3E2723", pl.phase, pl.moving, pl.down > 0, time, {
+      cap: look.cap,
       punch,
       gun: pl.gun > 0 && pl.punch === 0,
     });
@@ -1345,31 +1393,17 @@ export function drawGame(ctx: Ctx, s: GameState, cam: Camera, fx: Fx[], w: numbe
 
   drawTrafficLights(ctx, s, cam, halfW, halfH, lights);
 
-  // 路燈：燈桿和燈頭（跟大樓一樣有一點高度）
+  // 路燈：從正上方看，人行道上的燈座伸一支短臂到馬路邊，前端是燈頭
   for (let ty = y0; ty <= y1; ty++) {
     for (let tx = x0; tx <= x1; tx++) {
       if (!isLampTile(tx, ty) || tileAt(s.map, tx, ty) !== T.Sidewalk) continue;
-      const lx = (tx + 0.5) * TILE;
-      const ly = (ty + 0.5) * TILE;
-      const hx = cam.x + (lx - cam.x) * 1.07;
-      const hy = cam.y + (ly - cam.y) * 1.07;
-      ctx.strokeStyle = "#455A64";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(lx, ly);
-      ctx.lineTo(hx, hy);
-      ctx.stroke();
-      ctx.fillStyle = "#37474F";
-      ctx.beginPath();
-      ctx.arc(lx, ly, 2.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = dark > 0.25 ? "#FFF3C4" : "#B0BEC5";
-      ctx.beginPath();
-      ctx.arc(hx, hy, 3.5, 0, Math.PI * 2);
-      ctx.fill();
+      const [dx, dy] = lampFacing(tx, ty);
+      const lx = (tx + 0.5) * TILE + dx * 6;
+      const ly = (ty + 0.5) * TILE + dy * 6;
+      drawLamp(ctx, lx, ly, Math.atan2(dy, dx), dark > 0.25);
       if (night) {
-        lights.push([lx, ly, 104, 0.9]);
-        warm.push([lx, ly, 70, 0.2]);
+        lights.push([lx + dx * 14, ly + dy * 14, 104, 0.9]);
+        warm.push([lx + dx * 14, ly + dy * 14, 70, 0.2]);
       }
     }
   }
@@ -1442,11 +1476,11 @@ export function drawGame(ctx: Ctx, s: GameState, cam: Camera, fx: Fx[], w: numbe
     ctx.stroke();
     ctx.fill();
     if (mission.kind === "race") {
-      ctx.font = "bold 15px sans-serif";
+      ctx.font = '800 15px "TinyTap", sans-serif';
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.lineWidth = 3;
-      const label = mission.done + 1 >= mission.total ? "🏁" : `${mission.done + 1}`;
+      const label = mission.done + 1 >= mission.total ? "終點" : `${mission.done + 1}`;
       ctx.strokeText(label, mission.target.x, ty - 12);
       ctx.fillStyle = "#FFFFFF";
       ctx.fillText(label, mission.target.x, ty - 12);
@@ -1464,7 +1498,7 @@ export function drawGame(ctx: Ctx, s: GameState, cam: Camera, fx: Fx[], w: numbe
       ctx.stroke();
       ctx.fill();
       ctx.fillStyle = "#212121";
-      ctx.font = "bold 12px sans-serif";
+      ctx.font = '800 12px "TinyTap", sans-serif';
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText("!", pd.x, pd.y - 19.5 + bob);
@@ -1492,7 +1526,7 @@ export function drawGame(ctx: Ctx, s: GameState, cam: Camera, fx: Fx[], w: numbe
     } else if (f.text) {
       ctx.fillStyle = f.color ?? "#FFEB3B";
       ctx.globalAlpha = a;
-      ctx.font = "bold 14px sans-serif";
+      ctx.font = '800 14px "TinyTap", sans-serif';
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.strokeStyle = "rgba(0,0,0,0.6)";
@@ -1503,7 +1537,11 @@ export function drawGame(ctx: Ctx, s: GameState, cam: Camera, fx: Fx[], w: numbe
     }
   }
 
-  drawObjectiveArrow(ctx, s, cam, scale, w, h, dpr, time);
+  if (mission) drawArrowTo(ctx, mission.target, { color: TARGET_COLOR }, cam, scale, w, h, dpr, time);
+  else if (guide) {
+    const color = guide.picked ? GUIDE_COLOR : SPOT_LOOK[guide.spot ?? "garage"].color;
+    drawArrowTo(ctx, guide, { color, spot: guide.spot }, cam, scale, w, h, dpr, time);
+  }
 }
 
 /** 特效往前跑一格，順便讓壞掉的車冒煙 */
@@ -1523,138 +1561,21 @@ export function updateFx(fx: Fx[], s: GameState, dt: number): Fx[] {
   return alive.length > 400 ? alive.slice(alive.length - 400) : alive;
 }
 
-// ---------- 小地圖 ----------
-
-export function buildMinimap(s: GameState): HTMLCanvasElement {
-  const px = 3;
-  const c = document.createElement("canvas");
-  c.width = MAP_N * px;
-  c.height = MAP_N * px;
-  const ctx = c.getContext("2d")!;
-  for (let ty = 0; ty < MAP_N; ty++) {
-    for (let tx = 0; tx < MAP_N; tx++) {
-      const t = tileAt(s.map, tx, ty);
-      ctx.fillStyle =
-        t === T.Road ? "#55595f" : t === T.Sidewalk ? "#9e988c" : t === T.Grass || t === T.Tree ? "#5b9a43" : t === T.Parking ? "#6c7078" : "#2b2f36";
-      ctx.fillRect(tx * px, ty * px, px, px);
-    }
-  }
-  // 警察局和有招牌的地方用它們的顏色標出來
-  for (const b of s.map.buildings) {
-    if (!b.sign) continue;
-    ctx.fillStyle = b.police ? "#3D5AFE" : b.color;
-    ctx.fillRect(b.x * px, b.y * px, b.w * px, b.h * px);
-  }
-  return c;
+/** 商店的圖：穿著這套衣服的自己 */
+export function drawOutfitIcon(ctx: Ctx, size: number, look: Look): void {
+  ctx.scale(size / 22, size / 22);
+  drawPerson(ctx, 10.5, 11, Math.PI / 2, look.shirt, "#3E2723", 0.9, true, false, 0, { cap: look.cap });
 }
 
-export function drawMinimap(ctx: Ctx, s: GameState, img: HTMLCanvasElement, size: number, dpr: number, time: number): void {
-  const px = img.width / MAP_N;
-  const span = 44 * TILE; // 顯示範圍（世界像素）
-  const pp = findCar(s, s.player.car) ?? s.player;
-  const k = size / span;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, size, size);
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
-  ctx.clip();
-  ctx.fillStyle = "#2f86c2";
-  ctx.fillRect(0, 0, size, size);
-  const sx = (pp.x - span / 2) / TILE;
-  const sy = (pp.y - span / 2) / TILE;
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(img, sx * px, sy * px, (span / TILE) * px, (span / TILE) * px, 0, 0, size, size);
-  const toMap = (x: number, y: number): [number, number] => [(x - pp.x) * k + size / 2, (y - pp.y) * k + size / 2];
-  /** 太遠的標記貼在小地圖邊緣，知道往哪個方向走 */
-  const toEdge = (x: number, y: number, inset = 7): [number, number] => {
-    const [mx, my] = toMap(x, y);
-    const dx = mx - size / 2;
-    const dy = my - size / 2;
-    const d = Math.hypot(dx, dy);
-    const max = size / 2 - inset;
-    return d > max ? [size / 2 + (dx / d) * max, size / 2 + (dy / d) * max] : [mx, my];
-  };
-  for (const cn of s.coins) {
-    const [x, y] = toMap(cn.x, cn.y);
-    ctx.fillStyle = cn.donut ? "#FF80AB" : cn.value >= 50 ? "#00E5FF" : "#FFD600";
-    if (cn.donut) {
-      ctx.beginPath();
-      ctx.arc(x, y, 3, 0, Math.PI * 2);
-      ctx.fill();
-    } else ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
-  }
-  // 修車廠、接工作的地方
-  for (const sp of s.map.spots) {
-    const [x, y] = toEdge(sp.x, sp.y);
-    ctx.fillStyle = SPOT_LOOK[sp.kind].color;
-    ctx.strokeStyle = "rgba(0,0,0,0.7)";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.roundRect(x - 4.5, y - 4.5, 9, 9, 2);
-    ctx.fill();
-    ctx.stroke();
-  }
-  const flash = Math.floor(time * 6) % 2 === 0;
-  for (const c of s.cars) {
-    if (c.driver !== "police" || c.wrecked) continue;
-    const [x, y] = toMap(c.x, c.y);
-    ctx.fillStyle = c.chase ? (flash ? "#FF1744" : "#2979FF") : "#90CAF9";
-    ctx.beginPath();
-    ctx.arc(x, y, c.chase ? 3.5 : 2.5, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  if (s.heli) {
-    const [x, y] = toEdge(s.heli.x, s.heli.y);
-    ctx.strokeStyle = flash ? "#FF1744" : "#FFFFFF";
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.moveTo(x - 5, y - 5);
-    ctx.lineTo(x + 5, y + 5);
-    ctx.moveTo(x + 5, y - 5);
-    ctx.lineTo(x - 5, y + 5);
-    ctx.stroke();
-  }
-  // 工作的目標：黃色會跳的點
-  const m = s.mission;
-  if (m) {
-    const after = m.kind === "race" ? m.route[m.done + 1] : undefined;
-    if (after) {
-      const [x, y] = toEdge(after.x, after.y);
-      ctx.fillStyle = "rgba(255,234,0,0.45)";
-      ctx.beginPath();
-      ctx.arc(x, y, 3.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    const [x, y] = toEdge(m.target.x, m.target.y);
-    const pulse = (Math.sin(time * 6) + 1) / 2;
-    ctx.fillStyle = TARGET_COLOR;
-    ctx.strokeStyle = "rgba(0,0,0,0.8)";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(x, y, 4.5 + pulse * 2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-  }
-  // 自己：白色箭頭
-  const a = s.player.car !== null ? (findCar(s, s.player.car)?.angle ?? 0) : s.player.angle;
+/** 商店的圖：車頭朝上的車 */
+export function drawCarIcon(ctx: Ctx, size: number, kind: Car["kind"], color: string): void {
+  const k = size / (CAR_SPECS[kind].length + 14);
   ctx.translate(size / 2, size / 2);
-  ctx.rotate(a);
-  ctx.fillStyle = "#FFFFFF";
-  ctx.strokeStyle = "#00C853";
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(6, 0);
-  ctx.lineTo(-4, -4);
-  ctx.lineTo(-2, 0);
-  ctx.lineTo(-4, 4);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  ctx.restore();
-  ctx.strokeStyle = "rgba(255,255,255,0.6)";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(size / 2, size / 2, size / 2 - 1, 0, Math.PI * 2);
-  ctx.stroke();
+  ctx.scale(k, k);
+  ctx.rotate(-Math.PI / 2 + 0.35);
+  const car: Car = {
+    id: 0, kind, color, x: 0, y: 0, angle: 0, vx: 0, vy: 0, hp: CAR_SPECS[kind].hp, wrecked: false, driver: "none", ai: null,
+    chase: false, stuck: 0, backing: 0, braking: false, skidFrom: null, door: 0, held: false, siren: false,
+  };
+  drawCar(ctx, car, 0);
 }

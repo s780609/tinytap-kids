@@ -6,9 +6,9 @@ import { buildDeck } from "./deck.ts";
 /** 玩法：找一樣的圖，或是找出圖和它的影子 */
 export type MemoryMode = "same" | "shadow";
 
-export const MEMORY_MODES: { id: MemoryMode; label: string; emoji: string }[] = [
-  { id: "same", label: "找一樣", emoji: "🃏" },
-  { id: "shadow", label: "找影子", emoji: "🌙" },
+export const MEMORY_MODES: { id: MemoryMode; label: string }[] = [
+  { id: "same", label: "找一樣" },
+  { id: "shadow", label: "找影子" },
 ];
 
 export interface MemoryCard {
@@ -50,6 +50,10 @@ export interface MemoryGame {
   /** 目前連續配對成功幾次、這一局最多連續幾次 */
   streak: number;
   bestStreak: number;
+  /** 從上次配對成功（或上次提示）到現在，連續翻錯幾次 */
+  missRun: number;
+  /** 每張牌自己翻開過沒有（開頭的「先看一眼」不算） */
+  seen: boolean[];
 }
 
 export function newGame(cards: MemoryCard[], players: 1 | 2 = 1): MemoryGame {
@@ -64,6 +68,8 @@ export function newGame(cards: MemoryCard[], players: 1 | 2 = 1): MemoryGame {
     misses: 0,
     streak: 0,
     bestStreak: 0,
+    missRun: 0,
+    seen: cards.map(() => false),
   };
 }
 
@@ -89,7 +95,7 @@ export function canFlip(g: MemoryGame, id: number): boolean {
 /** 翻開一張牌；不能翻就原樣傳回 */
 export function flipCard(g: MemoryGame, id: number): MemoryGame {
   if (!canFlip(g, id)) return g;
-  return { ...g, faceUp: [...g.faceUp, id] };
+  return { ...g, faceUp: [...g.faceUp, id], seen: g.seen.map((s, i) => s || i === id) };
 }
 
 /**
@@ -110,6 +116,7 @@ export function resolvePair(g: MemoryGame): MemoryGame {
       tries,
       streak,
       bestStreak: Math.max(g.bestStreak, streak),
+      missRun: 0,
     };
   }
   return {
@@ -119,7 +126,45 @@ export function resolvePair(g: MemoryGame): MemoryGame {
     tries,
     misses: g.misses + 1,
     streak: 0,
+    missRun: g.missRun + 1,
   };
+}
+
+/**
+ * 連續翻錯幾次之後，停下來想的時候才悄悄提示一對。
+ * 要先翻錯這麼多次才會有，所以等提示換不到比較少的翻牌次數，紀錄還是公平的。
+ */
+export const HINT_AFTER_MISSES = 4;
+
+/** 該提示了嗎：兩個人比賽時不提示，不然不公平 */
+export function needsHint(g: MemoryGame): boolean {
+  return g.players === 1 && !isPending(g) && !isComplete(g) && g.missRun >= HINT_AFTER_MISSES;
+}
+
+/**
+ * 提示哪幾張牌：已經翻開一張就提示它的另一張；
+ * 不然挑一對，優先挑兩張都翻過的（幫他想起來），其次是翻過一張的。
+ */
+export function hintCards(g: MemoryGame): number[] {
+  const mate = (id: number) => g.cards.findIndex((c) => c.id !== id && c.itemId === g.cards[id].itemId);
+  if (g.faceUp.length === 1) return [mate(g.faceUp[0])];
+  let best: number[] = [];
+  let bestSeen = -1;
+  for (const c of g.cards) {
+    const m = mate(c.id);
+    if (g.owner[c.id] >= 0 || m < c.id) continue;
+    const seen = Number(g.seen[c.id]) + Number(g.seen[m]);
+    if (seen > bestSeen) {
+      bestSeen = seen;
+      best = [c.id, m];
+    }
+  }
+  return best;
+}
+
+/** 提示過了：要再連續翻錯好幾次才有下一次提示 */
+export function clearMissRun(g: MemoryGame): MemoryGame {
+  return { ...g, missRun: 0 };
 }
 
 /**

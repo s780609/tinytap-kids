@@ -31,8 +31,7 @@ export default function ParticleCanvas({ engineRef }: ParticleCanvasProps) {
   return (
     <canvas
       ref={canvasRef}
-      className="fixed inset-0 z-50 pointer-events-none"
-      style={{ width: "100vw", height: "100vh" }}
+      className="fixed inset-0 z-50 w-full h-full pointer-events-none"
     />
   );
 }

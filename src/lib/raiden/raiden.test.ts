@@ -15,6 +15,7 @@ import {
   MEDAL_VALUES,
   RESPAWN_TICKS,
   carryOver,
+  continueCarry,
   createStage,
   damage,
   nextLoopCarry,
@@ -493,4 +494,19 @@ test("地圖配色：白天不變、雪地把草地換成雪、夜晚變暗", ()
   assert.ok(n[0] + n[1] + n[2] < 182 + 213 + 60 - 200);
   const d = recolor("dusk", 223, 246, 245);
   assert.ok(d[0] > d[2], "黃昏偏暖");
+});
+
+test("接關：帶著進關時的武器、飛彈與輪數，命和炸彈補到開局數量，分數從 0 算", () => {
+  const entry: Carry = {
+    score: 123456, lives: 1, bombs: 0, weapon: { kind: "laser", level: 6 },
+    missile: { kind: "homing", level: 3 }, nextLifeIdx: 2, loop: 2, medalChain: 4,
+  };
+  const c = continueCarry(classic, entry);
+  assert.deepEqual(c, {
+    score: 0, lives: classic.lives, bombs: classic.bombs, weapon: { kind: "laser", level: 6 },
+    missile: { kind: "homing", level: 3 }, nextLifeIdx: 0, loop: 2, medalChain: 0,
+  });
+  c.weapon.level = 1;
+  assert.equal(entry.weapon.level, 6, "不能改到原本那份");
+  assert.equal(continueCarry(classic, { ...entry, bombs: 7 }).bombs, 7);
 });

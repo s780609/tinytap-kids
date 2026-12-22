@@ -27,7 +27,7 @@ interface JunkPileProps {
 const BIN_PAD = 30;
 
 /**
- * 撿到的垃圾：排在草地上，拖進回收桶。
+ * 撿到的垃圾：排在岸上，拖進回收桶。
  * 拖的時候直接改那一個按鈕的位置，不用每動一下就重新 render。
  */
 export default function JunkPile({ items, layout, binRef, onPick, onRecycle, onTap }: JunkPileProps) {
@@ -53,7 +53,7 @@ export default function JunkPile({ items, layout, binRef, onPick, onRecycle, onT
     el.style.top = `${e.clientY}px`;
   };
 
-  /** 放回草地上原本的位置 */
+  /** 放回岸上原本的位置 */
   const putBack = (el: HTMLButtonElement, index: number) => {
     const slot = junkSlot(layout, index);
     el.style.transition = "";
@@ -98,10 +98,10 @@ export default function JunkPile({ items, layout, binRef, onPick, onRecycle, onT
             onPointerMove={onMove}
             onPointerUp={(e) => onUp(e, item, i, false)}
             onPointerCancel={(e) => onUp(e, item, i, true)}
-            className="fixed z-[15] leading-none select-none transition-[left,top] duration-200"
+            className="absolute z-[25] leading-none select-none transition-[left,top] duration-200 p-1"
             style={{ left: slot.x, top: slot.y, transform: "translate(-50%, -50%)", touchAction: "none" }}
           >
-            <CatchIcon kind={item.kind} size={56} />
+            <CatchIcon kind={item.kind} size={44} />
           </button>
         );
       })}

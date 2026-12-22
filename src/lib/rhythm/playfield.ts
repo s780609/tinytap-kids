@@ -3,6 +3,7 @@
  */
 
 import type { Chart, ChartNote } from "./chart.ts";
+import type { NoteState } from "./judge.ts";
 
 export interface ClockAnchor {
   /** AudioContext 時間（秒） */
@@ -72,6 +73,35 @@ export function songProgress(songTime: number, chart: Chart): number {
   return Math.max(0, Math.min(1, (songTime - chart.firstNoteTime) / span));
 }
 
+/** 按鈕的提示：這一軌最近一顆還沒按的星星 */
+export interface LaneCue {
+  /** 0 = 還早，1 = 掉到線上了 */
+  near: number;
+  /** 長星星，要按住 */
+  hold: boolean;
+}
+
+/**
+ * 這一軌的按鈕該不該亮：最近一顆還沒按的星星在 lead 秒內就開始變亮，到線上時最亮，
+ * 過線後一直亮到判定為止。只看前 limit 顆（教會了就不用一直亮），from 之前的都處理完了。
+ */
+export function laneCue(
+  notes: readonly NoteState[],
+  from: number,
+  lane: number,
+  songTime: number,
+  lead: number,
+  limit: number
+): LaneCue | null {
+  for (let i = from; i < notes.length && i < limit; i++) {
+    const { note, head } = notes[i];
+    if (note.time - lead > songTime) return null;
+    if (note.lane !== lane || head !== null) continue;
+    return { near: Math.max(0, Math.min(1, 1 - (note.time - songTime) / lead)), hold: note.type === "hold" };
+  }
+  return null;
+}
+
 /** 遊玩畫面的版面（CSS 像素） */
 export interface Layout {
   /** true = 矮的橫向螢幕：舞台在左、軌道在右並排 */
@@ -86,30 +116,50 @@ export interface Layout {
   /** 音符出現的高度（軌道上緣） */
   fieldTop: number;
   lineY: number;
+  /** 判定字的高度：在線和按鈕中間，不會蓋住還沒按的星星 */
+  judgeY: number;
   btnY: number;
   btnR: number;
   /** 三隻動物的中心 */
   animalX: number[];
   animalY: number;
   animalSize: number;
-  /** 歌名與進度條可用的左右範圍（避開返回鍵） */
+  /** 歌名與進度條可用的左右範圍（避開返回鍵與暫停鍵）與上緣 */
   hudLeft: number;
   hudRight: number;
+  hudTop: number;
 }
+
+/** 瀏海、手勢列要讓出來的距離 */
+export interface Insets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+/** 歌名、進度條、分數那一塊的高度 */
+export const HUD_H = 62;
+
+const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
 /** 高度不到 520 而且寬 ≥ 高的 1.4 倍（手機橫拿）時改成左右並排，不然軌道只剩一小條 */
 export function isSideLayout(w: number, h: number): boolean {
   return h < 520 && w >= h * 1.4;
 }
 
-export function computeLayout(w: number, h: number, laneCount: number): Layout {
+export function computeLayout(w: number, h: number, laneCount: number, insets: Insets = NO_INSETS): Layout {
+  const lanes = Array.from({ length: laneCount }, (_, i) => i + 0.5);
   if (isSideLayout(w, h)) {
-    const lanesW = Math.max(300, Math.min(480, Math.round(w * 0.5)));
+    const lanesW = Math.max(300, Math.min(480, Math.round((w - insets.left - insets.right) * 0.5)));
     const laneW = lanesW / laneCount;
-    const stageW = w - lanesW;
-    const slot = stageW / laneCount;
-    const animalSize = Math.min(64, slot * 0.6, h * 0.22);
-    const floorY = h - 30;
+    const stageW = w - insets.right - lanesW;
+    const slot = (stageW - insets.left) / laneCount;
+    const animalSize = Math.min(120, slot * 0.92, h * 0.34);
+    const floorY = h - 30 - insets.bottom * 0.5;
+    const btnR = Math.min(46, laneW * 0.4, h * 0.115);
+    const btnY = h - Math.max(12, insets.bottom) - btnR;
+    const lineY = btnY - btnR - 28;
     return {
       side: true,
       stage: { x: 0, y: 0, w: stageW, h },
@@ -118,35 +168,48 @@ export function computeLayout(w: number, h: number, laneCount: number): Layout {
       lanesW,
       laneW,
       fieldTop: 0,
-      lineY: h - 100,
-      btnY: h - 46,
-      btnR: Math.min(38, laneW * 0.36),
-      animalX: Array.from({ length: laneCount }, (_, i) => slot * (i + 0.5)),
-      animalY: floorY - animalSize * 0.375,
+      lineY,
+      judgeY: lineY + 15,
+      btnY,
+      btnR,
+      animalX: lanes.map((i) => insets.left + slot * i),
+      animalY: floorY + 6 - animalSize / 2,
       animalSize,
-      hudLeft: Math.min(80, stageW * 0.3),
+      hudLeft: 80 + insets.left,
       hudRight: stageW - 14,
+      hudTop: 12 + insets.top,
     };
   }
-  const stageH = Math.max(200, h * 0.34);
-  const lanesW = Math.min(w, 600);
+  // 直向：舞台大約三成，其他高度留給軌道和大按鈕
+  const stageH = Math.max(206, h * 0.29) + insets.top;
+  const lanesW = Math.min(w, 640);
   const laneW = lanesW / laneCount;
   const lanesLeft = (w - lanesW) / 2;
+  const btnR = Math.min(68, laneW * 0.42, h * 0.085);
+  const btnY = h - insets.bottom - 14 - btnR;
+  const lineY = btnY - btnR - 40;
+  const floorY = stageH - 18;
+  const hudTop = 12 + insets.top;
+  // 後面還要站一排朋友（頭頂大約在 1.6 個身高的地方），不能頂到歌名
+  const animalSize = Math.min(130, laneW * 0.74, (floorY - hudTop - HUD_H) / 1.55);
   return {
     side: false,
     stage: { x: 0, y: 0, w, h: stageH },
-    floorY: stageH - 22,
+    floorY,
     lanesLeft,
     lanesW,
     laneW,
     fieldTop: stageH,
-    lineY: h - 110,
-    btnY: h - 52,
-    btnR: Math.min(40, laneW * 0.36),
-    animalX: Array.from({ length: laneCount }, (_, i) => lanesLeft + laneW * (i + 0.5)),
-    animalY: stageH - 46,
-    animalSize: Math.min(64, laneW * 0.5, stageH * 0.3),
-    hudLeft: 80,
-    hudRight: Math.max(120, w - 80),
+    lineY,
+    judgeY: lineY + 21,
+    btnY,
+    btnR,
+    animalX: lanes.map((i) => lanesLeft + laneW * i),
+    animalY: floorY + 6 - animalSize / 2,
+    animalSize,
+    // 平板很寬，拉滿整排反而難看
+    hudLeft: Math.max(82 + insets.left, w / 2 - 210),
+    hudRight: Math.min(w - 82 - insets.right, w / 2 + 210),
+    hudTop,
   };
 }

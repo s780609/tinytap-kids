@@ -3,6 +3,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { audioManager } from "@/lib/audio/AudioManager";
 import { useSettings } from "@/lib/settings/SettingsContext";
+import { buzz } from "@/lib/utils/haptics";
 import { ANIMALS } from "@/components/svg/animals";
 import {
   TICKS_PER_SEC,
@@ -80,6 +81,7 @@ interface CritterView {
 
 export default function BabyGame() {
   const { settings } = useSettings();
+  const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const worldRef = useRef<World | null>(null);
   const critterEls = useRef(new Map<number, HTMLDivElement>());
@@ -121,6 +123,8 @@ export default function BabyGame() {
         switch (e.type) {
           case "pop": {
             let midi: number;
+            // 連環爆不要每顆都震
+            if (!e.chain) buzz("tap");
             if (e.chain) {
               midi = POP_SCALE[sound.chain++ % POP_SCALE.length];
             } else {
@@ -145,6 +149,7 @@ export default function BabyGame() {
             bus.play(PUFF, 55 + e.level * 24);
             break;
           case "burst":
+            buzz("bump");
             bus.play(BOOM, 60);
             audioManager.whoosh();
             break;
@@ -161,6 +166,7 @@ export default function BabyGame() {
             audioManager.whoosh();
             break;
           case "celebrate":
+            buzz("success");
             [72, 76, 79, 84].forEach((midi, i) => bus.play(TWINKLE, midi, { when: ctx.currentTime + i * 0.1 }));
             timersRef.current.push(setTimeout(() => playClip(CLAP), 250));
             timersRef.current.push(setTimeout(() => playClip(CHEERS[e.count % CHEERS.length]), 700));
@@ -185,9 +191,10 @@ export default function BabyGame() {
   const onWorldEvents = useEffectEvent(handleEvents);
 
   useEffect(() => {
+    const root = rootRef.current;
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
-    if (!canvas || !ctx) return;
+    if (!root || !canvas || !ctx) return;
 
     const bus = new VoiceBus(MAX_VOICES);
     busRef.current = bus;
@@ -202,8 +209,10 @@ export default function BabyGame() {
       dpr = Math.min(2, window.devicePixelRatio || 1);
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
-      if (worldRef.current) resizeWorld(worldRef.current, w, h);
-      else worldRef.current = createWorld(w, h, Date.now() >>> 0, CRITTER_ANIMALS.length);
+      // 手勢列的高度：外框的 padding-bottom 就是 --sab
+      const bottom = parseFloat(getComputedStyle(root).paddingBottom) || 0;
+      if (worldRef.current) resizeWorld(worldRef.current, w, h, bottom);
+      else worldRef.current = createWorld(w, h, Date.now() >>> 0, CRITTER_ANIMALS.length, bottom);
     };
     fit();
     window.addEventListener("resize", fit);
@@ -273,7 +282,8 @@ export default function BabyGame() {
 
   return (
     <div
-      className="fixed inset-0 overflow-hidden select-none bg-[#BFE4FF]"
+      ref={rootRef}
+      className="fixed inset-0 overflow-hidden select-none bg-[#BFE4FF] pb-[var(--sab)]"
       style={{ touchAction: "none" }}
       onPointerDown={onDown}
       onPointerMove={onMove}

@@ -26,6 +26,10 @@ import {
   thanksText,
   toCreation,
   wantCount,
+  candleAt,
+  spotIn,
+  trayOf,
+  undoItem,
 } from "./kitchen.ts";
 import type { Creation, DishId, Order, Placed, Region, ToppingId } from "./kitchen.ts";
 import { parseMelody } from "../rhythm/music.ts";
@@ -48,6 +52,36 @@ test("每道料理：配料都存在、不重複，左右各 4 個、下面 4～
     assert.equal(d.right.length, 4);
     assert.ok(d.bottom.length >= 4 && d.bottom.length <= 5);
   }
+});
+
+test("trayOf：架子上就是全部的配料", () => {
+  for (const d of DISHES) assert.equal(trayOf(d).length, d.left.length + d.right.length + d.bottom.length);
+});
+
+test("spotIn：隨便放都在料理上面", () => {
+  for (const d of DISHES)
+    for (let u = 0; u <= 1; u += 0.25)
+      for (let v = 0; v <= 1; v += 0.125) {
+        const p = spotIn(d.region, u, v);
+        assert.deepEqual(clampToRegion(d.region, p.x, p.y), p);
+      }
+});
+
+test("undoItem：拿掉最後放的，沒有東西也不會壞", () => {
+  const a = { key: 1, topping: "cherry" as const, x: 90, y: 90, rot: 0, scale: 1 };
+  const b = { ...a, key: 2 };
+  assert.deepEqual(undoItem([a, b]), [a]);
+  assert.deepEqual(undoItem([]), []);
+});
+
+test("candleAt：點到最近、還亮著的蠟燭；離太遠沒有", () => {
+  const c = (key: number, x: number) => ({ key, topping: "candlePink" as const, x, y: 86, rot: 0, scale: 1 });
+  const items = [c(1, 80), c(2, 110)];
+  assert.equal(candleAt(items, [1, 2], 84, 48), 1);
+  assert.equal(candleAt(items, [1, 2], 104, 70), 2);
+  assert.equal(candleAt(items, [2], 84, 48), 2);
+  assert.equal(candleAt(items, [], 84, 48), null);
+  assert.equal(candleAt(items, [1, 2], 180, 160), null);
 });
 
 test("只有蛋糕有蠟燭", () => {

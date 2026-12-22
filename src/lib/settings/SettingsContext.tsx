@@ -21,10 +21,6 @@ const SettingsContext = createContext<SettingsContextValue | null>(null);
 export function SettingsProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
 
-  useEffect(() => {
-    setSettings(loadSettings());
-  }, []);
-
   useEffect(() => setHapticsEnabled(settings.haptics), [settings.haptics]);
 
   const updateSettings = useCallback((partial: Partial<AppSettings>) => {

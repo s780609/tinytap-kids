@@ -135,6 +135,15 @@ test("手指指到哪裡車子就開到哪裡，超出路面會被拉回來", ()
   assert.ok(Math.abs(s.carX - x) < 0.01);
 });
 
+test("手指按在路上：車子追得比左右鍵緊，六分之一秒內就到手指下面", () => {
+  const drag = racing();
+  const keys = racing();
+  run(drag, 10, { steer: 0, targetX: LANE_X[2] });
+  run(keys, 10, { steer: 1, targetX: null });
+  assert.ok(drag.carX > keys.carX);
+  assert.ok(LANE_X[2] - drag.carX < 0.02);
+});
+
 test("吃到金幣加一、金幣消失；隔壁車道的吃不到", () => {
   const s = racing();
   put(s, "coin", 0.5, 60);

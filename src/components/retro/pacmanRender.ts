@@ -6,21 +6,103 @@ import { COLS, DX, DY, FRUIT_TILE, HOUSE_EXIT, ROWS, charAt } from "@/lib/pacman
 import type { Dir, Maze } from "@/lib/pacman/maze";
 import { BONUS_PERFECT, MAGNET_RANGE } from "@/lib/pacman/levels";
 import type { FruitKind, ItemKind } from "@/lib/pacman/levels";
-import { DYING_FREEZE, DYING_TICKS, FLASH_TICKS, ITEM_BLINK_TICKS, ghostPos, isFrozen, posOf } from "@/lib/pacman/sim";
+import { DYING_FREEZE, DYING_TICKS, FLASH_TICKS, ITEM_BLINK_TICKS, ghostPos, isFrozen, plannedTurn, posOf } from "@/lib/pacman/sim";
 import type { GameState, Ghost, GhostId } from "@/lib/pacman/sim";
 
 type Ctx = CanvasRenderingContext2D;
 
-export const FRUIT_EMOJI: Record<FruitKind, string> = {
-  cherry: "🍒",
-  strawberry: "🍓",
-  orange: "🍊",
-  apple: "🍎",
-  melon: "🍈",
-  rocket: "🚀",
-  bell: "🔔",
-  key: "🔑",
-};
+/** 水果與獎品：r 是半徑，自己畫才不會每台手機長得不一樣 */
+export function drawFruit(ctx: Ctx, kind: FruitKind, cx: number, cy: number, r: number): void {
+  const blob = (color: string, x: number, y: number, rx: number, ry = rx) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  const shape = (color: string, pts: readonly number[]) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
+    ctx.closePath();
+    ctx.fill();
+  };
+  const line = (color: string, width: number, pts: readonly number[]) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
+    ctx.stroke();
+  };
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(r / 10, r / 10);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  switch (kind) {
+    case "cherry":
+      line("#7BC96F", 1.6, [-4, 3, 4, -8, 5, 4]);
+      blob("#E8353F", -4.5, 4.5, 4.5);
+      blob("#E8353F", 5, 5, 4.5);
+      blob("#FFB3B8", -6, 3, 1.3);
+      blob("#FFB3B8", 3.5, 3.5, 1.3);
+      break;
+    case "strawberry":
+      ctx.fillStyle = "#EF4358";
+      ctx.beginPath();
+      ctx.moveTo(0, 9);
+      ctx.bezierCurveTo(-13, -1, -7, -8, 0, -5);
+      ctx.bezierCurveTo(7, -8, 13, -1, 0, 9);
+      ctx.fill();
+      shape("#5DBB55", [-6, -7, 0, -4, 6, -7, 1, -9]);
+      for (const [x, y] of [[-4, -1], [0, 1], [4, -1], [-2, 4], [2, 4]]) blob("#FFE08A", x, y, 0.9);
+      break;
+    case "orange":
+      blob("#FF9A2E", 0, 1, 8.5);
+      blob("#FFC37A", -3, -2, 2);
+      blob("#5DBB55", 3, -7.5, 3.5, 1.8);
+      break;
+    case "apple":
+      blob("#E8353F", -3, 1.5, 5.5, 7);
+      blob("#E8353F", 3, 1.5, 5.5, 7);
+      line("#8A5A34", 1.6, [0, -4, 1, -9]);
+      blob("#5DBB55", 4.5, -7.5, 3, 1.6);
+      blob("#FFB3B8", -4.5, -1.5, 1.6);
+      break;
+    case "melon":
+      blob("#6CC46A", 0, 1, 9);
+      line("#D9F5C0", 1.2, [-7, -2, 0, 0, 7, -2]);
+      line("#D9F5C0", 1.2, [-7, 5, 0, 4, 7, 5]);
+      line("#D9F5C0", 1.2, [0, -7, 0, 9]);
+      line("#4A8F49", 1.8, [-2.5, -9, 2.5, -9, 0, -9, 0, -7.5]);
+      break;
+    case "rocket":
+      shape("#FF6B6B", [-7, 7, -3, 0, 3, 0, 7, 7]);
+      shape("#FFB52E", [-2.5, 6, 0, 10, 2.5, 6]);
+      blob("#EDF1FB", 0, -1, 4, 8);
+      blob("#3D8BFD", 0, -2.5, 1.9);
+      break;
+    case "bell":
+      ctx.fillStyle = "#FFCA3A";
+      ctx.beginPath();
+      ctx.moveTo(-8, 5);
+      ctx.bezierCurveTo(-4, 1, -7, -8, 0, -8);
+      ctx.bezierCurveTo(7, -8, 4, 1, 8, 5);
+      ctx.closePath();
+      ctx.fill();
+      blob("#DB9E10", 0, 7, 2.2);
+      blob("#FFF0B8", -2.5, -3, 1.3, 2);
+      break;
+    case "key":
+      ctx.strokeStyle = "#7FD6FF";
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, -5, 3.6, 0, Math.PI * 2);
+      ctx.stroke();
+      line("#7FD6FF", 2.6, [0, -1, 0, 8.5, 4, 8.5, 0, 8.5, 0, 4.5, 3.2, 4.5]);
+      break;
+  }
+  ctx.restore();
+}
 
 export const ITEM_INFO: Record<ItemKind, { label: string; color: string }> = {
   speed: { label: "加速鞋", color: "#FFD23F" },
@@ -329,10 +411,30 @@ function drawGhost(ctx: Ctx, u: number, s: GameState, g: Ghost): void {
   ghostEyes(ctx, cx, cy, r, g.dir);
 }
 
+/** 說明、資訊列用的小圖：size×size 的畫布裡一隻小精靈 / 一隻鬼 */
+export function drawPacIcon(ctx: Ctx, size: number): void {
+  ctx.fillStyle = C.pac;
+  drawPac(ctx, size / 1.4, 0.2, 0.2, 1, 0.6);
+}
+
+export function drawGhostIcon(ctx: Ctx, size: number, blue: boolean): void {
+  const c = size / 2;
+  const r = size * 0.42;
+  ctx.fillStyle = blue ? C.frightBody : GHOST_COLOR.red;
+  ghostBody(ctx, c, c, r, 0);
+  if (!blue) return ghostEyes(ctx, c, c, r, 3);
+  ctx.fillStyle = C.frightFace;
+  ctx.fillRect(c - r * 0.42, c - r * 0.42, r * 0.22, r * 0.22);
+  ctx.fillRect(c + r * 0.22, c - r * 0.42, r * 0.22, r * 0.22);
+}
+
 // ───────── 主畫面 ─────────
 
+/** 剩下多久開始倒數（3 秒） */
+const COUNT_FROM = 180;
+
 function centerText(ctx: Ctx, u: number, text: string, row: number, size: number, color: string): void {
-  ctx.font = `900 ${Math.round(u * size)}px sans-serif`;
+  ctx.font = `800 ${Math.round(u * size)}px "TinyTap", sans-serif`;
   const w = ctx.measureText(text).width;
   ctx.fillStyle = "rgba(0,0,0,0.75)";
   ctx.fillRect((COLS * u - w) / 2 - u * 0.3, (row + 0.5 - size * 0.62) * u, w + u * 0.6, size * 1.24 * u);
@@ -382,10 +484,7 @@ export function drawGame(ctx: Ctx, u: number, s: GameState, cache: RenderCache):
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
 
-  if (s.fruit) {
-    ctx.font = `${Math.round(u * 1.2)}px sans-serif`;
-    ctx.fillText(FRUIT_EMOJI[s.fruit.kind], (FRUIT_TILE.col + 0.5) * u, (FRUIT_TILE.row + 0.55) * u);
-  }
+  if (s.fruit) drawFruit(ctx, s.fruit.kind, (FRUIT_TILE.col + 0.5) * u, (FRUIT_TILE.row + 0.5) * u, u * 0.72);
 
   // 道具：上下浮動，快消失時閃爍
   const it = s.item;
@@ -446,12 +545,48 @@ export function drawGame(ctx: Ctx, u: number, s: GameState, cache: RenderCache):
     drawPac(ctx, u, p.x, p.y, s.pac.dir, mouth);
   }
 
-  if (s.popup) {
-    ctx.fillStyle = C.popup;
-    ctx.font = `900 ${Math.round(u * 0.75)}px sans-serif`;
-    ctx.fillText(String(s.popup.points), (s.popup.x + 0.5) * u, (s.popup.y + 0.5) * u);
+  // 預約的轉彎：在會轉的那個路口畫一個跳動的箭頭
+  const turn = s.phase === "playing" || s.phase === "ready" ? plannedTurn(s) : null;
+  if (turn) {
+    const k = 0.5 + Math.sin(s.tick * 0.2) * 0.12;
+    const cx = (turn.col + 0.5 + DX[turn.dir] * k) * u;
+    const cy = (turn.row + 0.5 + DY[turn.dir] * k) * u;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate((turn.dir * Math.PI) / 2);
+    ctx.strokeStyle = C.pac;
+    ctx.lineWidth = Math.max(2, u * 0.2);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(-u * 0.38, u * 0.2);
+    ctx.lineTo(0, -u * 0.2);
+    ctx.lineTo(u * 0.38, u * 0.2);
+    ctx.stroke();
+    ctx.restore();
   }
 
+  // 大力丸、冰凍快結束了：小精靈頭上倒數 3、2、1，提醒該跑了
+  const left = s.frightTicks > 0 ? s.frightTicks : s.power?.kind === "freeze" ? s.power.ticks : 0;
+  if (s.phase === "playing" && s.freezeTicks === 0 && left > 0 && left <= COUNT_FROM) {
+    const p = posOf(s.pac);
+    const beat = (left % 60) / 60;
+    ctx.font = `800 ${Math.round(u * (1.1 + beat * 0.5))}px "TinyTap", sans-serif`;
+    ctx.lineJoin = "round";
+    ctx.lineWidth = u * 0.3;
+    ctx.strokeStyle = "#000";
+    ctx.fillStyle = left <= 60 ? "#FF6B6B" : "#FFFFFF";
+    const n = String(Math.ceil(left / 60));
+    const y = (p.y < 2 ? p.y + 1.9 : p.y - 0.9) * u;
+    ctx.strokeText(n, (p.x + 0.5) * u, y);
+    ctx.fillText(n, (p.x + 0.5) * u, y);
+  }
+
+  if (s.popup) {
+    ctx.fillStyle = C.popup;
+    ctx.font = `800 ${Math.round(u * 0.75)}px "TinyTap", sans-serif`;
+    ctx.fillText(String(s.popup.points), (s.popup.x + 0.5) * u, (s.popup.y + 0.5) * u);
+  }
 
   if (s.phase === "cleared" && s.bonus && s.bonusResult) {
     const res = s.bonusResult;

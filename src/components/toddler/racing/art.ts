@@ -579,29 +579,6 @@ function flower(ctx: Ctx, x: number, y: number, petal: string, r: number): void 
   disc(ctx, x, y, r * 0.6, "#FFEB3B");
 }
 
-function tree(ctx: Ctx, rng: Rng, x: number, y: number, r: number, shades: readonly string[]): void {
-  oval(ctx, x + r * 0.25, y + r * 0.3, r * 1.05, r, "rgba(0,0,0,0.18)");
-  disc(ctx, x, y, r, shades[0]);
-  for (let i = 0; i < 5; i++) {
-    const a = rand(rng) * TAU;
-    disc(ctx, x + Math.cos(a) * r * 0.45, y + Math.sin(a) * r * 0.45, r * 0.55, shades[1 + (i % 2)]);
-  }
-  disc(ctx, x - r * 0.25, y - r * 0.3, r * 0.3, shades[3]);
-}
-
-function pine(ctx: Ctx, x: number, y: number, r: number): void {
-  oval(ctx, x + r * 0.3, y + r * 0.35, r, r * 0.9, "rgba(69,90,100,0.2)");
-  ctx.fillStyle = "#2E7D32";
-  starPath(ctx, x, y, r, r * 0.62, 8, 0.2);
-  ctx.fill();
-  ctx.fillStyle = "#43A047";
-  starPath(ctx, x, y, r * 0.68, r * 0.4, 8, 0.6);
-  ctx.fill();
-  ctx.fillStyle = "#FFFFFF";
-  starPath(ctx, x, y, r * 0.4, r * 0.22, 8, 0.2);
-  ctx.fill();
-}
-
 function paintMeadow(ctx: Ctx, rng: Rng, gl: number, gr: number): void {
   ctx.fillStyle = "#81C784";
   ctx.fillRect(-gl - 2, 0, gl + ROAD_W + gr + 4, TILE_LEN);
@@ -621,8 +598,6 @@ function paintMeadow(ctx: Ctx, rng: Rng, gl: number, gr: number): void {
   });
   const petals = ["#FFFFFF", "#F8BBD0", "#FFF59D", "#CE93D8"];
   scatter(rng, gl, gr, 3200, 9, 8, (x, y) => flower(ctx, x, y, petals[Math.floor(rand(rng) * petals.length)], 3.6));
-  const shades = ["#43A047", "#4CAF50", "#66BB6A", "#A5D6A7"];
-  scatter(rng, gl, gr, 16000, 26, 30, (x, y) => tree(ctx, rng, x, y, 16 + rand(rng) * 8, shades));
   paintRoad(ctx, { fill: "#616161", edge: "#FFFFFF", edgeWidth: 4, dash: "#FFD54F", dashWidth: 3 });
   speckle(ctx, rng, 90, "rgba(255,255,255,0.07)", 3);
 }
@@ -690,24 +665,6 @@ function paintBeach(ctx: Ctx, rng: Rng, gl: number, gr: number): void {
     ctx.stroke();
   });
   scatter(rng, 0, gr, 12000, 16, 12, (x, y) => drawStar(ctx, x, y, 8, "#FF8A65", rand(rng) * TAU));
-  const stripes = ["#EF5350", "#42A5F5", "#66BB6A", "#FFCA28"];
-  scatter(rng, 0, gr, 26000, 44, 34, (x, y) => {
-    // 海灘傘（從上面看）和毛巾
-    const color = stripes[Math.floor(rand(rng) * stripes.length)];
-    box(ctx, x + 16, y - 10, 20, 40, 4, "#FFFFFF");
-    box(ctx, x + 16, y - 2, 20, 8, 0, color);
-    box(ctx, x + 16, y + 14, 20, 8, 0, color);
-    oval(ctx, x + 4, y + 5, 26, 25, "rgba(0,0,0,0.15)");
-    for (let i = 0; i < 8; i++) {
-      ctx.fillStyle = i % 2 === 0 ? color : "#FFFFFF";
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.arc(x, y, 25, (i / 8) * TAU, ((i + 1) / 8) * TAU);
-      ctx.closePath();
-      ctx.fill();
-    }
-    disc(ctx, x, y, 3, "#FFFFFF");
-  });
   paintRoad(ctx, { fill: "#8A8279", edge: "#FFFFFF", edgeWidth: 4, dash: "#FFFFFF", dashWidth: 3 });
   // 被風吹上路面的沙
   speckle(ctx, rng, 140, "rgba(255,224,163,0.35)", 3);
@@ -768,8 +725,6 @@ function paintForest(ctx: Ctx, rng: Rng, gl: number, gr: number): void {
     disc(ctx, x - 2.5, y - 3, 1.3, "#FFFFFF");
     disc(ctx, x + 2.5, y - 2.5, 1.1, "#FFFFFF");
   });
-  const shades = ["#1B5E20", "#2E7D32", "#388E3C", "#66BB6A"];
-  scatter(rng, gl, gr, 5200, 20, 40, (x, y) => tree(ctx, rng, x, y, 22 + rand(rng) * 14, shades));
 }
 
 function paintSnow(ctx: Ctx, rng: Rng, gl: number, gr: number): void {
@@ -811,7 +766,6 @@ function paintSnow(ctx: Ctx, rng: Rng, gl: number, gr: number): void {
     oval(ctx, x + 2, y + 3, 11, 7, "rgba(69,90,100,0.15)");
     oval(ctx, x, y, 10, 7, "#FFFFFF");
   });
-  scatter(rng, gl, gr, 6500, 22, 34, (x, y) => pine(ctx, x, y, 20 + rand(rng) * 10));
 }
 
 function paintNight(ctx: Ctx, rng: Rng, gl: number, gr: number): void {
@@ -826,29 +780,11 @@ function paintNight(ctx: Ctx, rng: Rng, gl: number, gr: number): void {
     ctx.fillRect(-20, y, 20, 1.5);
     ctx.fillRect(ROAD_W, y, 20, 1.5);
   }
-  const walls = ["#34495E", "#3E4C6D", "#4A3F5C", "#2F4858"];
-  scatter(rng, gl, gr, 9000, 26, 70, (x, y, side) => {
-    // 從上面看的大樓：屋頂加一圈亮著的窗戶
-    const w = 54 + rand(rng) * 40;
-    const h = 60 + rand(rng) * 60;
-    const left = side < 0 ? x - w : x;
-    box(ctx, left + 5, y - h / 2 + 6, w, h, 4, "rgba(0,0,0,0.3)");
-    box(ctx, left, y - h / 2, w, h, 4, walls[Math.floor(rand(rng) * walls.length)]);
-    ctx.fillStyle = "rgba(255,255,255,0.06)";
-    ctx.fillRect(left + 6, y - h / 2 + 6, w - 12, h - 12);
-    for (let wy = y - h / 2 + 10; wy < y + h / 2 - 12; wy += 14) {
-      for (let wx = left + 9; wx < left + w - 12; wx += 13) {
-        const lit = rand(rng);
-        if (lit < 0.55) {
-          ctx.fillStyle = lit < 0.12 ? "#80DEEA" : "#FFE082";
-          ctx.fillRect(wx, wy, 6, 7);
-        }
-      }
-    }
-  });
+  // 大樓之間的草坪和小巷
+  scatter(rng, gl, gr, 9000, 40, 40, (x, y) => box(ctx, x - 30, y - 20, 60, 40, 8, rand(rng) < 0.5 ? "#24384A" : "#22403A"));
   paintRoad(ctx, { fill: "#2B3440", edge: "#FFD54F", edgeWidth: 3, dash: "#E0E0E0", dashWidth: 3 });
   speckle(ctx, rng, 70, "rgba(255,255,255,0.05)", 3);
-  // 路燈：一左一右交錯，光暈照到路面
+  // 路燈照在路面上的光（燈桿在 roadside.ts）
   for (let i = 0; i < 4; i++) {
     const side = i % 2 === 0 ? -1 : 1;
     const x = side < 0 ? -9 : ROAD_W + 9;
@@ -858,13 +794,11 @@ function paintNight(ctx: Ctx, rng: Rng, gl: number, gr: number): void {
     glow.addColorStop(1, "rgba(255,236,160,0)");
     ctx.fillStyle = glow;
     ctx.fillRect(x - 86, y - 86, 172, 172);
-    disc(ctx, x, y, 5, "#90A4AE");
-    disc(ctx, x + side * -7, y, 4, "#FFF8E1");
   }
 }
 
 /**
- * 畫一整張場景貼圖。呼叫前 transform 要設成：原點在路的左邊線、單位是邏輯單位。
+ * 畫一整張場景貼圖（只有地面；站起來的東西在 roadside.ts）。呼叫前 transform 要設成：原點在路的左邊線、單位是邏輯單位。
  * gl／gr：路的左邊、右邊各看得到多寬的地面。
  */
 export function paintScene(ctx: Ctx, track: TrackId, gl: number, gr: number): void {

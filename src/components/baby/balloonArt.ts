@@ -1,18 +1,22 @@
 import {
-  CELEBRATE_EVERY,
   PALETTE,
+  PARTY_TICKS,
   RAINBOW_COLORS,
+  critterTilt,
   groundY,
+  hillY,
   hopOffset,
   maxInflate,
+  worldRainbow,
   type Balloon,
   type Particle,
   type World,
 } from "@/lib/balloons/sim";
+import { rainbowPoint } from "@/lib/balloons/rainbow";
 import type { Sky } from "@/lib/balloons/sky";
 
 /**
- * 氣球點點樂的 Canvas 繪圖：天空、雲、草地、各種氣球、粒子、彩虹、進度點點。
+ * 氣球點點樂的 Canvas 繪圖：天空、雲、草地、各種氣球、粒子、慢慢長出來的彩虹。
  */
 
 const TAU = Math.PI * 2;
@@ -94,20 +98,48 @@ function drawSky(ctx: CanvasRenderingContext2D, world: World, sky: Sky) {
   ctx.globalAlpha = 1;
 }
 
+/** 草地上的小花（位置固定，跟著畫面寬度排） */
+const FLOWERS = ["#F2545B", "#FFFFFF", "#FFCA3A", "#8465E8", "#F0629B"];
+
 function drawGround(ctx: CanvasRenderingContext2D, world: World, sky: Sky) {
   const { w, h } = world;
-  const top = groundY(world);
-  ctx.fillStyle = "#AED581";
-  ctx.beginPath();
-  ctx.moveTo(0, top + 6);
-  ctx.quadraticCurveTo(w / 2, top - 22, w, top + 6);
-  ctx.lineTo(w, h);
-  ctx.lineTo(0, h);
-  ctx.closePath();
-  ctx.fill();
+  const top = hillY(world);
+  // 後面一座淺色的山坡，前面才是小動物站的草地
+  const hills: [string, number, number][] = [
+    ["#9BD07A", top + 4, w * 0.75],
+    ["#7CC35B", top + (groundY(world) - top) * 0.45, w * 0.2],
+  ];
+  for (const [color, y, peak] of hills) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(0, y + 8);
+    ctx.quadraticCurveTo(peak, y - 26, w, y + 8);
+    ctx.lineTo(w, h);
+    ctx.lineTo(0, h);
+    ctx.closePath();
+    ctx.fill();
+  }
+  const count = Math.min(16, Math.round(w / 48));
+  const low = groundY(world);
+  for (let i = 0; i < count; i++) {
+    const x = ((i + 0.2 + hash(i + 3) * 0.6) / count) * w;
+    const y = low - 6 + hash(i + 31) * Math.max(8, h - world.bottom - low - 4);
+    ctx.fillStyle = FLOWERS[i % FLOWERS.length];
+    ctx.beginPath();
+    for (let k = 0; k < 5; k++) {
+      const a = (k * TAU) / 5 + i;
+      ctx.moveTo(x + Math.cos(a) * 3.4 + 2.6, y + Math.sin(a) * 3.4);
+      ctx.arc(x + Math.cos(a) * 3.4, y + Math.sin(a) * 3.4, 2.6, 0, TAU);
+    }
+    ctx.fill();
+    ctx.fillStyle = "#FFF3CC";
+    ctx.beginPath();
+    ctx.arc(x, y, 2, 0, TAU);
+    ctx.fill();
+  }
   if (sky.night > 0) {
     ctx.fillStyle = `rgba(27,37,80,${sky.night * 0.45})`;
-    ctx.fill();
+    ctx.fillRect(0, top - 10, w, h - top + 10);
   }
 }
 
@@ -249,6 +281,17 @@ function drawBalloon(ctx: CanvasRenderingContext2D, world: World, b: Balloon) {
     ctx.restore();
   }
 
+  // 右下角暗一點，看起來圓鼓鼓的
+  bodyPath(ctx, b);
+  // 兔子耳朵很長，漸層也要拉長，不然耳朵會整支黑掉
+  const reach = b.shape === "bunny" ? 2.3 : b.shape === "bear" ? 1.7 : 1.3;
+  const shade = ctx.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.3, 0, 0, r * reach);
+  shade.addColorStop(0, "rgba(255,255,255,0.22)");
+  shade.addColorStop(0.45, "rgba(255,255,255,0)");
+  shade.addColorStop(1, "rgba(36,48,94,0.28)");
+  ctx.fillStyle = shade;
+  ctx.fill();
+
   // 打結的小三角
   ctx.fillStyle = b.kind === "rainbow" ? RAINBOW_COLORS[RAINBOW_COLORS.length - 1] : color;
   ctx.beginPath();
@@ -285,6 +328,8 @@ function drawBalloon(ctx: CanvasRenderingContext2D, world: World, b: Balloon) {
 }
 
 function drawParticle(ctx: CanvasRenderingContext2D, p: Particle) {
+  // 還沒輪到它出發
+  if (p.life < 0) return;
   const t = p.life / p.maxLife;
   ctx.fillStyle = p.color;
   if (p.kind === "ring") {
@@ -294,6 +339,15 @@ function drawParticle(ctx: CanvasRenderingContext2D, p: Particle) {
     ctx.beginPath();
     ctx.arc(p.x, p.y, p.size * (0.6 + t * 2.4), 0, TAU);
     ctx.stroke();
+  } else if (p.kind === "mote") {
+    ctx.globalAlpha = 0.95;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,0.85)";
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size * 0.5, 0, TAU);
+    ctx.fill();
   } else if (p.kind === "star") {
     ctx.globalAlpha = Math.min(1, (1 - t) * 2.5);
     starPath(ctx, p.x, p.y, p.size, p.size * 0.45, p.rot);
@@ -358,43 +412,81 @@ function drawSweep(ctx: CanvasRenderingContext2D, world: World) {
   ctx.globalAlpha = 1;
 }
 
-/** 上方一排點點：戳破一顆亮一顆，全亮就慶祝 */
-function drawProgress(ctx: CanvasRenderingContext2D, world: World) {
-  const gap = Math.min(24, (world.w - 180) / CELEBRATE_EVERY);
-  const radius = gap * 0.36;
-  const startX = world.w / 2 - (gap * (CELEBRATE_EVERY - 1)) / 2 + 18;
-  const baseY = 44;
-  for (let i = 0; i < CELEBRATE_EVERY; i++) {
-    const partying = world.party > 0;
-    const filled = partying || i < world.streak.length;
-    const bounce = partying ? Math.sin(world.tick * 0.25 + i * 0.7) * 5 : 0;
-    const justFilled = !partying && i === world.streak.length - 1;
-    ctx.beginPath();
-    ctx.arc(startX + i * gap, baseY + bounce, radius * (justFilled ? 1.25 : 1), 0, TAU);
-    if (filled) {
-      ctx.fillStyle = partying ? RAINBOW_COLORS[i % RAINBOW_COLORS.length] : PALETTE[world.streak[i]];
-      ctx.fill();
-      ctx.strokeStyle = "rgba(255,255,255,0.9)";
-    } else {
-      ctx.fillStyle = "rgba(255,255,255,0.45)";
-      ctx.fill();
-      ctx.strokeStyle = "rgba(255,255,255,0.8)";
+/**
+ * 天上的彩虹就是進度：還沒長到的地方是一條淡淡的白影子，戳一顆長一段；
+ * 滿了整道變亮，慶祝完淡掉。畫在氣球後面，不會擋到要戳的東西。
+ */
+function drawRainbow(ctx: CanvasRenderingContext2D, world: World, sky: Sky) {
+  const arc = worldRainbow(world);
+  const { cx, cy, rx, ry, band } = arc;
+  const party = world.party > 0;
+  const glow = party ? 0.5 + 0.5 * Math.sin(world.tick * 0.2) : 0;
+  const total = band * RAINBOW_COLORS.length;
+
+  ctx.lineCap = "butt";
+  ctx.strokeStyle = "#FFFFFF";
+  ctx.globalAlpha = 0.34 - sky.night * 0.22;
+  ctx.lineWidth = total;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, rx - total / 2, ry - total / 2, 0, Math.PI, TAU);
+  ctx.stroke();
+
+  if (world.rainbow > 0.004) {
+    const end = Math.PI * (1 + world.rainbow);
+    ctx.globalAlpha = party ? Math.min(1, world.party / 40) : 0.82;
+    if (party) {
+      // 慶祝時外面多一圈亮光
+      ctx.strokeStyle = `rgba(255,255,255,${0.35 + 0.35 * glow})`;
+      ctx.lineWidth = total + band * 1.4;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx - total / 2, ry - total / 2, 0, Math.PI, end);
+      ctx.stroke();
     }
-    ctx.lineWidth = 2;
-    ctx.stroke();
+    ctx.lineWidth = band + 0.8;
+    RAINBOW_COLORS.forEach((color, i) => {
+      const inset = band * (i + 0.5);
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx - inset, ry - inset, 0, Math.PI, end);
+      ctx.stroke();
+    });
+    // 尖端一顆亮晶晶的星星，看得出來它正在往前長
+    if (!party) {
+      const tip = rainbowPoint(arc, world.rainbow, total / 2);
+      const r = band * (2.6 + 0.4 * Math.sin(world.tick * 0.12));
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "#FFFFFF";
+      starPath(ctx, tip.x, tip.y, r * 1.25, r * 0.62, world.tick * 0.01);
+      ctx.fill();
+      ctx.fillStyle = "#FFCA3A";
+      starPath(ctx, tip.x, tip.y, r, r * 0.5, world.tick * 0.01);
+      ctx.fill();
+    } else {
+      // 光點沿著整道彩虹跑過去
+      ctx.fillStyle = "#FFFFFF";
+      for (let i = 0; i < 6; i++) {
+        const t = (((PARTY_TICKS - world.party) / PARTY_TICKS) * 1.4 + i / 6) % 1;
+        const p = rainbowPoint(arc, t, band * (1 + ((i * 2.3) % 5)));
+        starPath(ctx, p.x, p.y, band * 0.9, band * 0.35, world.tick * 0.05 + i);
+        ctx.fill();
+      }
+    }
   }
+  ctx.globalAlpha = 1;
 }
 
 /** 畫一整格畫面（ctx 的座標已經是 CSS px） */
 export function drawScene(ctx: CanvasRenderingContext2D, world: World, sky: Sky) {
   drawSky(ctx, world, sky);
-  drawGround(ctx, world, sky);
+  drawRainbow(ctx, world, sky);
   drawSweep(ctx, world);
   drawParachutes(ctx, world);
-  for (const b of world.balloons) drawBalloon(ctx, world, b);
+  for (const b of world.balloons) if (b.holder === null) drawBalloon(ctx, world, b);
+  // 氣球從草地後面升起來；手指正在吹的那顆在最前面
+  drawGround(ctx, world, sky);
+  for (const b of world.balloons) if (b.holder !== null) drawBalloon(ctx, world, b);
   for (const p of world.particles) drawParticle(ctx, p);
   ctx.globalAlpha = 1;
-  drawProgress(ctx, world);
 }
 
 /** 小動物 SVG 這一格要擺在哪裡（transform 字串） */
@@ -402,7 +494,7 @@ export function critterTransform(world: World, id: number): string | null {
   const c = world.critters.find((it) => it.id === id);
   if (!c) return null;
   const lift = hopOffset(c);
-  const tilt = c.state === "fall" ? Math.sin(c.t * 0.06) * 8 : c.state === "leave" ? Math.sin(c.t * 0.4) * 6 : 0;
+  const tilt = critterTilt(world, c);
   const bob = c.state === "sit" ? Math.sin(c.t * 0.08) * 2 : 0;
   return `translate(${(c.x - c.size / 2).toFixed(1)}px, ${(c.y - c.size / 2 - lift + bob).toFixed(1)}px) rotate(${tilt.toFixed(1)}deg)`;
 }

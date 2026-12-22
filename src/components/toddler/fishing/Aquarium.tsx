@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { RoundButton, ToyButton } from "@/components/ui/kit";
 import { audioManager } from "@/lib/audio/AudioManager";
 import {
   FLOOR_Y,
@@ -18,6 +19,7 @@ import { bubbles, hearts, stepEffects, type Effect } from "@/lib/fishing/effects
 import { getCatchType, type CatchKind } from "@/lib/fishing/fishingLogic";
 import { drawCatch } from "./CatchIcon";
 import { drawEffects } from "./drawPond";
+import { FishIcon } from "./fishIcons";
 
 interface AquariumProps {
   fish: readonly { kind: CatchKind; cm?: number }[];
@@ -305,41 +307,20 @@ export default function Aquarium({ fish, onClose }: AquariumProps) {
     <div ref={wrapperRef} className="fixed inset-0 z-50 overflow-hidden bg-[#4FC3F7]" style={{ touchAction: "none" }}>
       <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" onPointerDown={onPointerDown} />
 
-      {fish.length === 0 && (
-        <p className="absolute inset-0 flex items-center justify-center text-white text-2xl font-black pointer-events-none">
-          水族箱空空的，先去釣魚吧！
-        </p>
-      )}
-
-      <div className="absolute top-5 left-0 right-0 text-center pointer-events-none">
-        <span className="bg-white/85 rounded-2xl px-4 py-2 text-xl font-black text-[#0288D1] shadow">
-          🐠 我的水族箱
-        </span>
-      </div>
       {fish.length > 0 && fed === 0 && (
-        <p className="absolute top-[72px] left-0 right-0 text-center pointer-events-none">
-          <span className="bg-white/80 rounded-full px-3 py-1 text-sm font-black text-[#EF6C00] shadow animate-bounce-in inline-block">
-            點一下水面就可以餵魚 👆
-          </span>
-        </p>
+        <p className="fishing-message fishing-tank-hint animate-bounce-in">點一下水面就可以餵魚</p>
       )}
       {/* 餵魚：不會瞄準的小小孩按這顆也可以 */}
-      <button
-        type="button"
-        aria-label="餵魚"
+      <ToyButton
+        tone="yellow"
+        size="lg"
+        className="fishing-tank-feed"
         onClick={() => feedAt((0.2 + Math.random() * 0.6) * sizeRef.current.w)}
-        className="absolute left-4 bottom-4 h-16 px-4 rounded-2xl bg-[#FFF8E1] border-4 border-[#FFB74D] shadow-lg text-lg font-black text-[#EF6C00] active:scale-90 transition-transform select-none"
       >
-        🥣 餵魚
-      </button>
-      <button
-        type="button"
-        onClick={onClose}
-        className="absolute top-4 right-4 w-14 h-14 rounded-full bg-white/85 shadow text-2xl font-black text-gray-500 active:scale-90 transition-transform"
-        aria-label="關閉水族箱"
-      >
-        ✕
-      </button>
+        <FishIcon id="food" size={38} />
+        餵魚
+      </ToyButton>
+      <RoundButton label="關閉水族箱" icon="close" className="fishing-tank-close" onClick={onClose} />
     </div>
   );
 }

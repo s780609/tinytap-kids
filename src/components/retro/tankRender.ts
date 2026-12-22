@@ -652,3 +652,10 @@ export function drawTankIcon(ctx: Ctx, size: number, kind: "player" | EnemyKind)
             : PAL.enemy;
   drawTankSprite(ctx, size / 16, 0, 0, 0, kind, pal, 0);
 }
+
+/** 道具圖示（說明用） */
+export function drawPowerIcon(ctx: Ctx, size: number, kind: PowerKind): void {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, size, size);
+  drawPowerUp(ctx, size / 16, kind, 0, 0);
+}

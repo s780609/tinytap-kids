@@ -18,6 +18,7 @@ export class ParticleEngine {
   private canvas: HTMLCanvasElement | null = null;
   private animationId: number | null = null;
   private lastTime = 0;
+  private dpr = 1;
 
   attach(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -27,8 +28,9 @@ export class ParticleEngine {
 
   resize() {
     if (!this.canvas) return;
-    this.canvas.width = window.innerWidth;
-    this.canvas.height = window.innerHeight;
+    this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.canvas.width = Math.round(window.innerWidth * this.dpr);
+    this.canvas.height = Math.round(window.innerHeight * this.dpr);
   }
 
   burst(x: number, y: number, baseColor: string, count = 20) {
@@ -134,7 +136,8 @@ export class ParticleEngine {
 
   private draw() {
     if (!this.ctx || !this.canvas) return;
-    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    this.ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
     for (const p of this.particles) {
       this.ctx.globalAlpha = Math.max(0, p.alpha);
       this.ctx.fillStyle = p.color;

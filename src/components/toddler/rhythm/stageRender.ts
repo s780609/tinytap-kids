@@ -6,7 +6,7 @@
 import type { Layout } from "@/lib/rhythm/playfield";
 import type { HeatLevel } from "@/lib/rhythm/stage";
 
-export const FONT = "system-ui, -apple-system, 'PingFang TC', 'Noto Sans TC', sans-serif";
+export const FONT = '"TinyTap", sans-serif';
 
 export const LANE_COLORS = ["#4FC3F7", "#F48FB1", "#FFB74D"];
 const PARTY_COLORS = ["#4FC3F7", "#F48FB1", "#FFB74D", "#AED581", "#FFF176", "#CE93D8"];
@@ -15,28 +15,6 @@ const PARTY_COLORS = ["#4FC3F7", "#F48FB1", "#FFB74D", "#AED581", "#FFF176", "#C
 function hash01(i: number, salt: number): number {
   const v = Math.sin(i * 12.9898 + salt * 78.233) * 43758.5453;
   return v - Math.floor(v);
-}
-
-export function drawEmoji(
-  ctx: CanvasRenderingContext2D,
-  emoji: string,
-  x: number,
-  y: number,
-  size: number,
-  rot = 0,
-  scaleX = 1,
-  scaleY = 1
-) {
-  ctx.save();
-  ctx.translate(x, y);
-  if (rot) ctx.rotate(rot);
-  if (scaleX !== 1 || scaleY !== 1) ctx.scale(scaleX, scaleY);
-  ctx.fillStyle = "#000";
-  ctx.font = `${size}px serif`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(emoji, 0, 0);
-  ctx.restore();
 }
 
 export function starPath(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
@@ -309,8 +287,8 @@ function paintBackdrop(ctx: CanvasRenderingContext2D, scene: string, L: Layout) 
   } else {
     dots(30, 1, skyH - 48, 0.5);
     // 彎月
-    const mx = x + w - 60;
-    const my = y + 92;
+    const mx = x + w * 0.34;
+    const my = y + Math.max(100, skyH * 0.42);
     ctx.fillStyle = "#FFF59D";
     ctx.beginPath();
     ctx.arc(mx, my, 20, 0, Math.PI * 2);
@@ -586,6 +564,25 @@ export function burstFirework(sparks: Spark[], x: number, y: number, seed: numbe
       life: 0.9,
       size: 3,
       color,
+      confetti: false,
+    });
+  }
+}
+
+/** 打中的星星在線上碎開 */
+export function burstHit(sparks: Spark[], x: number, y: number, color: string, count: number, seed: number) {
+  for (let i = 0; i < count && sparks.length < MAX_SPARKS; i++) {
+    const ang = -Math.PI * (0.08 + 0.84 * hash01(seed * 13 + i, 91));
+    const speed = 130 + hash01(seed * 13 + i, 92) * 170;
+    sparks.push({
+      x,
+      y,
+      vx: Math.cos(ang) * speed,
+      vy: Math.sin(ang) * speed,
+      age: 0,
+      life: 0.45,
+      size: 4,
+      color: i % 3 === 0 ? "#FFFFFF" : color,
       confetti: false,
     });
   }

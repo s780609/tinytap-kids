@@ -22,6 +22,7 @@ import {
   READY_TICKS,
   chaseTarget,
   createGame,
+  plannedTurn,
   step,
 } from "./sim.ts";
 import type { GameEvent, GameState, Ghost } from "./sim.ts";
@@ -506,4 +507,37 @@ test("獎勵關的時間夠用：照「最近的星星先收」的走法，在�
   const sec = steps / (BONUS_SPEED * 60);
   assert.ok(sec < DIFFICULTIES.classic.bonusSec * 0.85, `要 ${sec.toFixed(1)} 秒`);
   assert.ok(sec > DIFFICULTIES.classic.bonusSec * 0.5, `只要 ${sec.toFixed(1)} 秒，太簡單`);
+});
+
+test("可以從已經到過的關卡開始：迷宮與速度是那一關的，分數從 0 算", () => {
+  const s = createGame(classic, 1, 6);
+  assert.equal(s.level, 6);
+  assert.equal(s.score, 0);
+  assert.equal(s.maze, MAZES[1]);
+  assert.deepEqual(s.spec, levelSpec(classic, 6));
+  assert.equal(createGame(classic, 1, 0).level, 1);
+});
+
+test("預約轉彎：指出前面第一個轉得過去的路口，走到那裡真的會轉", () => {
+  for (const maze of MAZES) {
+    for (const want of [0, 1, 2, 3] as Dir[]) {
+      const s = playing();
+      s.maze = maze;
+      s.dots = new Uint8Array(COLS * ROWS);
+      s.dotsLeft = 999;
+      s.pac = { ...maze.pacStart, dir: 3, t: 0, moving: false };
+      s.want = want;
+      const plan = plannedTurn(s);
+      if (want === 1 || want === 3) {
+        assert.equal(plan, null, "同方向、回頭不用預約");
+        continue;
+      }
+      if (!plan) continue;
+      for (let i = 0; i < 600 && s.pac.dir !== want; i++) step(s, { dir: null }, []);
+      assert.equal(s.pac.dir, want);
+      assert.deepEqual({ col: s.pac.col, row: s.pac.row }, { col: plan.col, row: plan.row });
+    }
+  }
+  const idle = playing();
+  assert.equal(plannedTurn(idle), null);
 });

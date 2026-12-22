@@ -1,12 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  HINT_AFTER_MISSES,
   canFlip,
+  clearMissRun,
   dealCards,
   flipCard,
+  hintCards,
   isComplete,
   isPending,
   matchedPairs,
+  needsHint,
   newGame,
   parseProgress,
   pendingIsMatch,
@@ -198,4 +202,44 @@ test("recordResult：星星留最多的、翻牌次數留最少的，沒進步�
   assert.deepEqual(p2["farm:easy"], { stars: 3, tries: 14 });
   const p3 = recordResult(p2, "zoo:easy", 1, 40);
   assert.deepEqual(Object.keys(p3).sort(), ["farm:easy", "zoo:easy"]);
+});
+
+/** 一直翻錯 n 次（每次都翻不同種的兩張） */
+const missTimes = (g: MemoryGame, n: number) => {
+  for (let i = 0; i < n; i++) {
+    const open = g.cards.filter((c) => g.owner[c.id] < 0);
+    const a = open[i % open.length];
+    g = play(g, a.id, open.find((c) => c.itemId !== a.itemId)!.id);
+  }
+  return g;
+};
+
+test("提示：連續翻錯好幾次才有，配對成功或提示過就重新算", () => {
+  let g = newGame(dealCards(IDS, 6, "same", seeded(11)));
+  g = missTimes(g, HINT_AFTER_MISSES - 1);
+  assert.ok(!needsHint(g));
+  g = missTimes(g, 1);
+  assert.ok(needsHint(g));
+  assert.ok(!needsHint(clearMissRun(g)));
+  const open = g.cards.find((c) => g.owner[c.id] < 0)!;
+  assert.ok(!needsHint(play(g, ...(pairOf(g, open.itemId) as [number, number]))));
+});
+
+test("提示：兩個人比賽不提示", () => {
+  const g = missTimes(newGame(dealCards(IDS, 6, "same", seeded(12)), 2), HINT_AFTER_MISSES + 2);
+  assert.ok(!needsHint(g));
+});
+
+test("提示：翻開一張時提示另一張；沒翻開時挑一對，優先挑兩張都看過的", () => {
+  const g0 = newGame(dealCards(IDS, 5, "same", seeded(13)));
+  const ids = [...new Set(g0.cards.map((c) => c.itemId))];
+  const [a1, a2] = pairOf(g0, ids[2]);
+  const [b1, b2] = pairOf(g0, ids[3]);
+  assert.deepEqual(hintCards(flipCard(g0, a2)), [a1]);
+  const g = play(play(g0, a1, b1), a2, pairOf(g0, ids[0])[0]);
+  assert.deepEqual(hintCards(g), [a1, a2]);
+  // 配掉之後不會再提示同一對
+  const next = hintCards(play(play(g, a1, a2), b1, b2));
+  assert.equal(next.length, 2);
+  assert.ok(!next.includes(a1) && !next.includes(b1));
 });

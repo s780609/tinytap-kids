@@ -292,6 +292,21 @@ export function nextLoopCarry(s: GameState): Carry {
   return { ...carryOver(s), loop: s.loop + 1 };
 }
 
+/**
+ * 接關：從這一關開頭接著打，武器、飛彈與輪數是進這一關時的樣子，
+ * 命與炸彈至少補到開局的數量；分數從 0 算起，最高分才公平。
+ */
+export function continueCarry(cfg: DifficultyConfig, entry: Carry): Carry {
+  const start = startCarry(cfg);
+  return {
+    ...start,
+    bombs: Math.max(start.bombs, entry.bombs),
+    weapon: { ...entry.weapon },
+    missile: entry.missile ? { ...entry.missile } : null,
+    loop: entry.loop ?? 1,
+  };
+}
+
 /** 第二輪以後分數加倍 */
 export function loopMul(s: GameState): number {
   return s.loop > 1 ? 2 : 1;

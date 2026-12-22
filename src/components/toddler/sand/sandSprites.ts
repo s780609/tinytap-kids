@@ -3,6 +3,7 @@
  * 全部以 CSS px 為單位，呼叫前 ctx 已經套好 dpr 的縮放。
  */
 
+import type { ToolProfile } from "@/lib/sand/sandGrid";
 import type { ToyKind } from "@/lib/sand/sandToys";
 
 type Ctx = CanvasRenderingContext2D;
@@ -289,6 +290,128 @@ export function drawWateringCan(ctx: Ctx, x: number, y: number) {
   ctx.beginPath();
   ctx.arc(-58, -17, 12, Math.PI * 0.5, Math.PI * 1.5);
   ctx.stroke();
+  ctx.restore();
+}
+
+/** 染色沙的顏色（第 1～3 種） */
+export const DYE_COLORS = ["#F2799F", "#3FB8AF", "#9C7BEA"];
+
+/** 裝沙的小桶，正著放，(x, y) 是桶子中心，s 是桶高；dyed 是彩色沙 */
+export function drawPail(ctx: Ctx, x: number, y: number, s: number, dyed: boolean) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(s / 40, s / 40);
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  // 沙尖
+  const tops = dyed ? DYE_COLORS : ["#E9CB96", "#F3DCAE", "#E9CB96"];
+  tops.forEach((c, i) => {
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.ellipse((i - 1) * 9, -13, 10, i === 1 ? 10 : 7, 0, Math.PI, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.fillStyle = "#F2545B";
+  ctx.beginPath();
+  ctx.moveTo(-19, -13);
+  ctx.lineTo(19, -13);
+  ctx.lineTo(14, 17);
+  ctx.quadraticCurveTo(13.5, 20, 10, 20);
+  ctx.lineTo(-10, 20);
+  ctx.quadraticCurveTo(-13.5, 20, -14, 17);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#FFCA3A";
+  star(ctx, 0, 4, 8, 3.8, 5, -Math.PI / 2);
+  ctx.fill();
+  ctx.fillStyle = "#C23540";
+  ctx.beginPath();
+  ctx.roundRect(-21, -15, 42, 5, 2.5);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** 正在倒的桶子：桶口朝下對著 (x, y) */
+export function drawPouringPail(ctx: Ctx, x: number, y: number, dyed: boolean) {
+  ctx.save();
+  ctx.translate(x - 20, y - 22);
+  ctx.rotate((118 * Math.PI) / 180);
+  drawPail(ctx, 0, 0, 46, dyed);
+  ctx.restore();
+}
+
+/** 挖沙的圓鏟：鏟面是 (x, y) 半徑 r 的圓（跟真正推沙的範圍一樣大），柄往右上 */
+export function drawShovel(ctx: Ctx, x: number, y: number, r: number) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(Math.PI / 4);
+  ctx.lineCap = "round";
+  ctx.strokeStyle = "#FFCA3A";
+  ctx.lineWidth = r * 0.36;
+  ctx.beginPath();
+  ctx.moveTo(0, -r * 0.8);
+  ctx.lineTo(0, -r * 2.3);
+  ctx.moveTo(-r * 0.55, -r * 2.4);
+  ctx.lineTo(r * 0.55, -r * 2.4);
+  ctx.stroke();
+  ctx.fillStyle = "rgba(61, 139, 253, 0.82)";
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.75)";
+  ctx.lineWidth = Math.max(1.5, r * 0.13);
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.68, Math.PI * 0.95, Math.PI * 1.45);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** 模具剖面：外側是杯壁，底緣在 y，凹槽沿 profile 描出（透明，看得到沙填進去） */
+export function drawMold(ctx: Ctx, tool: ToolProfile, x: number, y: number, wall: number) {
+  const hw = tool.halfWidth;
+  const top = y - tool.bodyHeight;
+  ctx.save();
+  ctx.lineJoin = "round";
+  // 把手
+  ctx.fillStyle = tool.color;
+  ctx.strokeStyle = "rgba(0,0,0,0.2)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(x - 16, top - 16, 32, 22, 9);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x - hw - wall, y);
+  ctx.lineTo(x - hw - wall, top + 8);
+  ctx.quadraticCurveTo(x - hw - wall, top, x - hw - wall + 8, top);
+  ctx.lineTo(x + hw + wall - 8, top);
+  ctx.quadraticCurveTo(x + hw + wall, top, x + hw + wall, top + 8);
+  ctx.lineTo(x + hw + wall, y);
+  ctx.lineTo(x + hw, y);
+  for (let dx = hw; dx >= -hw; dx -= 2) ctx.lineTo(x + dx, y + tool.profile(dx));
+  ctx.lineTo(x - hw, y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = "rgba(255,255,255,0.35)";
+  ctx.beginPath();
+  ctx.roundRect(x - hw, top + 4, hw * 2, 5, 2.5);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** 天上的彩虹，(cx, cy) 是圓心 */
+export function drawRainbow(ctx: Ctx, cx: number, cy: number, radius: number, alpha: number) {
+  const band = radius * 0.075;
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, alpha) * 0.85;
+  ctx.lineWidth = band + 0.5;
+  ["#F2545B", "#FF8A3D", "#FFCA3A", "#38B36A", "#3D8BFD", "#8465E8"].forEach((color, i) => {
+    ctx.strokeStyle = color;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius - i * band, Math.PI, Math.PI * 2);
+    ctx.stroke();
+  });
   ctx.restore();
 }
 

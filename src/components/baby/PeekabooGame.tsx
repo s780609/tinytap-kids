@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { audioManager } from "@/lib/audio/AudioManager";
 import { useSettings } from "@/lib/settings/SettingsContext";
 import { ParticleEngine } from "@/lib/particles/ParticleEngine";
+import { Star } from "@/components/ui/icons";
+import { buzz } from "@/lib/utils/haptics";
 import {
   HIDERS,
   SPOTS,
@@ -20,7 +22,8 @@ import {
   type ThemeId,
 } from "@/lib/peekaboo/peekaboo";
 import { OccupantArt, callOccupant } from "./HiderArt";
-import { CLOSE_MS, Cover, PEEK, SPOT_BACKGROUNDS } from "./PeekabooCovers";
+import BabyBar, { BarButton, PressButton } from "./BabyBar";
+import { CLOSE_MS, CoverBack, CoverFront, PEEK, SPOT_BACKGROUNDS } from "./PeekabooCovers";
 import ParticleCanvas from "./ParticleCanvas";
 import { babySfx } from "./babySfx";
 
@@ -30,12 +33,15 @@ const SHOW_MS = 2600;
 const IDLE_MS = 2800;
 /** 探頭多久 */
 const PEEK_MS = 1100;
+/** 點下去先晃一晃、露一點點，過這麼久才「哇！」跳出來 */
+const TEASE_MS = 420;
 /** 四個都找到之後，等多久開派對 */
 const PARTY_DELAY_MS = 700;
 /** 派對（全部跳出來）多久 */
 const PARTY_MS = 3600;
 
-type Phase = "closed" | "peek" | "open";
+/** peek：沒人碰時自己偷看；tease：被點到了，正在晃，馬上要跳出來 */
+type Phase = "closed" | "peek" | "tease" | "open";
 
 interface Cell {
   /** 這一格是哪種藏身處（SPOTS 的編號） */
@@ -67,7 +73,7 @@ const FIRST_CELLS: Cell[] = initialHiders(SPOT_COUNT).map((hider, i) => ({
   found: false,
 }));
 
-const OPEN_AMOUNT: Record<Phase, number> = { closed: 0, peek: PEEK, open: 1 };
+const OPEN_AMOUNT: Record<Phase, number> = { closed: 0, peek: PEEK, tease: PEEK * 1.2, open: 1 };
 
 /** 每個場景的背景 */
 function Backdrop({ theme }: { theme: ThemeId }) {
@@ -94,7 +100,6 @@ function Backdrop({ theme }: { theme: ThemeId }) {
       <div className="absolute inset-0 pointer-events-none" aria-hidden>
         <div className="absolute inset-0 bg-gradient-to-b from-[#B3E5FC] to-[#E1F5FE]" />
         <div className="absolute inset-x-0 bottom-0 h-[48%] bg-gradient-to-b from-[#AED581] to-[#8BC34A]" />
-        <span className="absolute -right-5 -top-5 w-20 h-20 rounded-full bg-[#FFE082] shadow-[0_0_30px_#FFE082]" />
         {["8%", "30%", "56%", "82%"].map((left, i) => (
           <span
             key={left}
@@ -114,7 +119,6 @@ function Backdrop({ theme }: { theme: ThemeId }) {
       <div className="absolute inset-0 bg-gradient-to-b from-[#81D4FA] to-[#E1F5FE]" />
       <div className="absolute inset-x-0 top-[34%] h-[16%] bg-gradient-to-b from-[#4FC3F7] to-[#29B6F6]" />
       <div className="absolute inset-x-0 bottom-0 h-[50%] bg-gradient-to-b from-[#FFE0B2] to-[#FFCC80]" />
-      <span className="absolute -right-5 -top-5 w-20 h-20 rounded-full bg-[#FFF176] shadow-[0_0_30px_#FFF176]" />
     </div>
   );
 }
@@ -277,6 +281,7 @@ export default function PeekabooGame() {
         const p = center(i);
         if (p) engineRef.current?.confetti(p.x, p.y, 18);
       });
+      buzz("success");
     });
     later(PARTY_DELAY_MS + PARTY_MS, () => {
       audioManager.whoosh();
@@ -287,33 +292,56 @@ export default function PeekabooGame() {
 
   const tapSpot = (i: number) => {
     const c = cellsRef.current[i];
-    callOccupant(c.occupant);
     if (partyRef.current) {
       // 派對中：再叫一次、再跳一下
+      callOccupant(c.occupant);
       babySfx.boing();
       patch(i, { pops: c.pops + 1 });
       return;
     }
-    const token = ++tokensRef.current[i];
     if (c.phase === "open") {
+      callOccupant(c.occupant);
       patch(i, { pops: c.pops + 1 });
-    } else {
-      babySfx.boing();
-      const p = center(i);
-      if (p) engineRef.current?.sparkle(p.x, p.y, c.occupant.surprise === "none" ? 8 : 16);
-      if (c.occupant.surprise !== "none") babySfx.twinkle();
-      patch(i, { phase: "open", shown: true, pops: c.pops + 1, found: true });
-      if (foundAll(cellsRef.current.map((x) => x.found))) {
-        startParty();
-        return;
-      }
+      closeLater(i);
+      return;
     }
+    // 等不及又點一下：馬上跳出來
+    if (c.phase === "tease") {
+      reveal(i);
+      return;
+    }
+    const token = ++tokensRef.current[i];
+    buzz("tap");
+    babySfx.rustle();
+    wiggle(i, 6);
+    patch(i, { phase: "tease", shown: true });
+    later(TEASE_MS, () => {
+      if (tokensRef.current[i] === token) reveal(i);
+    });
+  };
+
+  /** 「哇！」蓋子打開、動物從裡面跳出來 */
+  const reveal = (i: number) => {
+    const c = cellsRef.current[i];
+    callOccupant(c.occupant);
+    babySfx.boing();
+    const p = center(i);
+    if (p) engineRef.current?.sparkle(p.x, p.y, c.occupant.surprise === "none" ? 10 : 20);
+    if (c.occupant.surprise !== "none") babySfx.twinkle();
+    patch(i, { phase: "open", shown: true, pops: c.pops + 1, found: true });
+    if (foundAll(cellsRef.current.map((x) => x.found))) startParty();
+    else closeLater(i);
+  };
+
+  /** 玩一會兒之後自己躲回去，換一隻新的動物 */
+  const closeLater = (i: number) => {
+    const token = ++tokensRef.current[i];
     later(SHOW_MS, () => {
       if (tokensRef.current[i] !== token) return;
       patch(i, { phase: "closed" });
       later(CLOSE_MS, () => {
         if (tokensRef.current[i] !== token) return;
-        // 換一隻：不要跟自己或其他藏身處現在的動物一樣
+        // 不要跟自己或其他藏身處現在的動物一樣
         const exclude = cellsRef.current.flatMap((x) => occupantHiders(x.occupant));
         patch(i, { shown: false, occupant: nextOccupant(exclude) });
       });
@@ -330,89 +358,63 @@ export default function PeekabooGame() {
 
   return (
     <div
-      className="fixed inset-0 flex flex-col select-none overflow-hidden"
-      style={{ touchAction: "none" }}
+      className="baby-layout select-none"
       onPointerDown={tapBackground}
       onContextMenu={(e) => e.preventDefault()}
     >
       <Backdrop theme={themeId} />
       <ParticleCanvas engineRef={engineRef} />
 
-      <div className="relative pt-5 landscape:pt-3 pl-20 pr-4 flex items-center justify-center gap-3">
-        <h1 className="text-3xl font-black text-[#43A047] text-center animate-bounce-in drop-shadow-[0_2px_0_#fff]">
-          👀 躲貓貓
-        </h1>
-        <button
-          type="button"
-          onPointerDown={(e) => {
-            e.stopPropagation();
+      <BabyBar title="躲貓貓">
+        <BarButton
+          label="換地方"
+          icon="swap"
+          tone="green"
+          onPress={() => {
             audioManager.whoosh();
             newRound(nextTheme(themeRef.current));
           }}
-          className="px-4 py-2 rounded-full bg-white/85 text-base font-black text-[#43A047] shadow active:scale-95 transition-transform"
-        >
-          🔄 換地方
-        </button>
-      </div>
+        />
+      </BabyBar>
 
-      <div className="relative flex-1 min-h-0 grid grid-cols-2 grid-rows-2 landscape:grid-cols-4 landscape:grid-rows-1 gap-3 p-3 pt-4 landscape:pt-3">
+      <div className="peek-grid">
         {cells.map((c, i) => {
           const spot = SPOTS[c.spot];
+          const open = c.phase === "open";
           return (
-            <button
+            <PressButton
               key={`${i}-${theme}-${spot.kind}`}
               ref={(el) => {
                 cellEls.current[i] = el;
               }}
-              type="button"
               aria-label={`打開${spot.label}`}
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                tapSpot(i);
-              }}
-              className="relative rounded-3xl shadow-lg overflow-hidden border-4 border-white/70 animate-bounce-in"
-              style={{
-                background: SPOT_BACKGROUNDS[spot.kind],
-                containerType: "size",
-              }}
+              onPress={() => tapSpot(i)}
+              className="peek-cell animate-bounce-in"
+              style={{ background: SPOT_BACKGROUNDS[spot.kind] }}
             >
+              <CoverBack kind={spot.kind} />
               {c.shown && (
-                <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                  <span
-                    className={party ? "animate-bounce" : undefined}
-                    style={{
-                      width: "min(80cqw, 68cqh)",
-                      aspectRatio: "1",
-                      marginTop: "10cqh",
-                    }}
-                  >
-                    <span
-                      key={c.pops}
-                      className={`block w-full h-full ${c.phase === "open" ? "animate-bounce-in" : ""}`}
-                    >
+                <span className={`peek-animal ${open ? "" : "peek-low"}`}>
+                  <span className={`block w-full h-full ${party ? "animate-bounce" : ""}`}>
+                    <span key={c.pops} className={`block w-full h-full ${open ? "peek-pop" : ""}`}>
                       <OccupantArt occupant={c.occupant} />
                     </span>
                   </span>
-                  {c.phase === "open" && (
-                    <span
-                      key={`wow-${c.pops}`}
-                      className="absolute top-[5%] px-3 py-0.5 rounded-full bg-white text-xl font-black text-[#FF7043] shadow animate-bounce-in"
-                    >
-                      哇！
-                    </span>
-                  )}
                 </span>
               )}
-              <Cover kind={spot.kind} open={OPEN_AMOUNT[c.phase]} />
+              <CoverFront kind={spot.kind} open={OPEN_AMOUNT[c.phase]} />
+              {/* 對話框要在蓋子前面，不然會被門框、盒蓋擋住 */}
+              {open && (
+                <span key={`wow-${c.pops}`} className="peek-wow animate-bounce-in">
+                  哇！
+                </span>
+              )}
               {c.found && (
-                <span
-                  className="absolute left-2 top-2 text-2xl leading-none animate-bounce-in pointer-events-none"
-                  aria-hidden
-                >
-                  ⭐
+                <span className="absolute left-1.5 top-1.5 animate-bounce-in pointer-events-none">
+                  <Star size={34} />
                 </span>
               )}
-            </button>
+            </PressButton>
           );
         })}
       </div>

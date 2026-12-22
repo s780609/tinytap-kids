@@ -1,81 +1,144 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { HUD_HEIGHT, JUNK_SLOTS, TOP_BAR, computeLayout, junkSlot, toPond, type PondLayout } from "./layout.ts";
+import {
+  JUNK_SLOTS,
+  SHORE_HEIGHT,
+  TOP_BAR,
+  computeLayout,
+  junkSlot,
+  reelLift,
+  toPond,
+  type Insets,
+  type PondLayout,
+  type Point,
+} from "./layout.ts";
 
-const inside = (l: PondLayout, p: { x: number; y: number }, margin = 0) =>
-  p.x >= margin && p.x <= l.w - margin && p.y >= margin && p.y <= l.h - margin;
+const NONE: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+const NOTCH_P: Insets = { top: 47, right: 0, bottom: 34, left: 0 };
+const NOTCH_L: Insets = { top: 0, right: 47, bottom: 21, left: 47 };
+const SCREENS: [number, number, Insets][] = [
+  [320, 568, NONE],
+  [360, 640, NONE],
+  [390, 844, NOTCH_P],
+  [412, 915, NONE],
+  [768, 1024, NONE],
+  [1024, 768, NONE],
+  [1180, 820, NONE],
+  [568, 320, NONE],
+  [740, 360, NONE],
+  [844, 390, NOTCH_L],
+  [932, 430, NOTCH_L],
+];
+const each = (fn: (l: PondLayout, name: string, insets: Insets) => void) => {
+  for (const [w, h, insets] of SCREENS) fn(computeLayout(w, h, insets), `${w}×${h}`, insets);
+};
 
-test("直向：池塘在中間，下面留草地，跟原本的版面一樣", () => {
+test("直向：水鋪滿上面整塊，岸邊在下面，魚不會游到上面那排按鈕底下", () => {
   const l = computeLayout(390, 800);
   assert.equal(l.landscape, false);
-  assert.deepEqual(l.pond, { x: 14, y: TOP_BAR, w: 362, h: 800 - TOP_BAR - HUD_HEIGHT });
-  assert.deepEqual(l.rodBase, { x: 185, y: 792 });
-  assert.deepEqual(l.rodTip, { x: 275, y: 636 });
-  assert.deepEqual(l.bucket, { x: 62, y: 704 });
+  assert.deepEqual(l.water, { x: 0, y: 0, w: 390, h: 800 - SHORE_HEIGHT });
+  assert.equal(l.pond.y, TOP_BAR);
+  assert.ok(l.pond.y + l.pond.h <= l.water.h);
+  assert.equal(l.grass.y, l.water.h);
 });
 
 test("平板橫放（夠高）還是用上下版面", () => {
   const l = computeLayout(1180, 820);
   assert.equal(l.landscape, false);
-  assert.ok(l.pond.h > 500);
+  assert.ok(l.pond.h > 550);
 });
 
-test("手機橫放：池塘在左邊而且夠高，草地在右邊", () => {
-  for (const [w, h] of [[760, 360], [568, 320], [844, 390], [932, 430], [667, 375]]) {
-    const l = computeLayout(w, h);
-    assert.equal(l.landscape, true, `${w}×${h}`);
-    assert.ok(l.pond.h >= h * 0.6, `${w}×${h} 池塘高 ${l.pond.h}`);
-    assert.ok(l.pond.w >= w * 0.55, `${w}×${h} 池塘寬 ${l.pond.w}`);
-    assert.ok(l.pond.x + l.pond.w <= l.grass.x, "池塘不會蓋到草地");
-    assert.equal(l.grass.x + l.grass.w, w);
-  }
+test("手機橫放：池塘幾乎跟螢幕一樣高，岸邊在右邊", () => {
+  each((l, name) => {
+    if (l.h >= 500 || l.w < l.h) return;
+    assert.equal(l.landscape, true, name);
+    assert.ok(l.pond.h >= l.h * 0.8, `${name} 池塘高 ${l.pond.h}`);
+    assert.ok(l.pond.w >= l.w * 0.55, `${name} 池塘寬 ${l.pond.w}`);
+    assert.ok(l.pond.x + l.pond.w <= l.grass.x, `${name} 池塘不會蓋到岸邊`);
+    assert.equal(l.grass.x + l.grass.w, l.w);
+  });
 });
 
-test("各種螢幕：水桶、回收桶、餌盒、連續格子、捲線輪、垃圾都在畫面裡，竿尖在池塘上", () => {
-  for (const [w, h] of [[320, 568], [360, 640], [390, 800], [412, 915], [768, 1024], [1180, 820], [760, 360], [568, 320], [932, 430]]) {
-    const l = computeLayout(w, h);
-    const name = `${w}×${h}`;
-    for (const p of [l.bucket, l.bin, l.bait, l.streak]) assert.ok(inside(l, p, 24), `${name} ${JSON.stringify(p)}`);
+test("岸上的按鈕都在安全區裡、夠大、彼此隔開，也不會跟任務卡疊到", () => {
+  each((l, name, insets) => {
+    const r = l.button / 2;
+    assert.ok(l.button >= 56, name);
+    const buttons: Point[] = [l.bucket, l.bait, l.dex, l.bin];
+    for (const p of buttons) {
+      assert.ok(p.x - r >= insets.left + 4 && p.x + r <= l.w - insets.right - 4, `${name} 左右 ${p.x}`);
+      assert.ok(p.y - r >= l.grass.y && p.y + r <= l.h - insets.bottom - 4, `${name} 上下 ${p.y}`);
+      assert.ok(p.x - r >= l.grass.x, `${name} 在岸上`);
+    }
+    for (let i = 0; i < buttons.length; i++) {
+      for (let j = i + 1; j < buttons.length; j++) {
+        const dx = Math.abs(buttons[i].x - buttons[j].x) - l.button;
+        const dy = Math.abs(buttons[i].y - buttons[j].y) - l.button;
+        assert.ok(Math.max(dx, dy) >= 6, `${name} 第 ${i}、${j} 顆只隔 ${Math.max(dx, dy)}`);
+      }
+    }
+    if (l.landscape) assert.ok(l.top.y + l.top.h <= l.bucket.y - r, `${name} 任務卡`);
+    assert.ok(l.top.x >= insets.left + 80, `${name} 讓開返回鍵`);
+  });
+});
+
+test("捲線輪整個在畫面裡、夠大好轉；竿尖在水面上", () => {
+  each((l, name, insets) => {
     const r = l.reel.size / 2;
-    assert.ok(l.reel.x - r >= 0 && l.reel.x + r <= w && l.reel.y - r >= 0 && l.reel.y + r + 30 <= h, `${name} 捲線輪`);
-    for (let i = 0; i < JUNK_SLOTS; i++) assert.ok(inside(l, junkSlot(l, i), 20), `${name} 垃圾 ${i}`);
+    assert.ok(l.reel.size >= 170, `${name} ${l.reel.size}`);
+    assert.ok(l.reel.x - r >= insets.left && l.reel.x + r <= l.w - insets.right, `${name} 左右`);
+    assert.ok(l.reel.y - r >= 0 && l.reel.y + r <= l.h - insets.bottom, `${name} 上下`);
     assert.ok(l.rodTip.y < l.rodBase.y, name);
-    assert.ok(l.rodTip.x >= l.pond.x && l.rodTip.x <= l.pond.x + l.pond.w, `${name} 竿尖`);
-    assert.ok(l.pond.w > 200 && l.pond.h > 180, `${name} 池塘 ${l.pond.w}×${l.pond.h}`);
-  }
+    assert.ok(toPond(l, l.rodTip.x, l.rodTip.y), `${name} 竿尖`);
+  });
 });
 
-test("垃圾的位置：六個不重複，第七個疊回第一格", () => {
-  const l = computeLayout(390, 800);
-  const seen = new Set<string>();
-  for (let i = 0; i < JUNK_SLOTS; i++) seen.add(JSON.stringify(junkSlot(l, i)));
-  assert.equal(seen.size, JUNK_SLOTS);
-  assert.deepEqual(junkSlot(l, JUNK_SLOTS), junkSlot(l, 0));
+test("垃圾六個不重複、都在岸上，第七個疊回第一格", () => {
+  each((l, name) => {
+    const seen = new Set<string>();
+    for (let i = 0; i < JUNK_SLOTS; i++) {
+      const p = junkSlot(l, i);
+      seen.add(JSON.stringify(p));
+      assert.ok(p.x - 16 >= l.grass.x && p.x + 16 <= l.w && p.y >= l.grass.y && p.y <= l.h - 16, `${name} 垃圾 ${i}`);
+    }
+    assert.equal(seen.size, JUNK_SLOTS);
+    assert.deepEqual(junkSlot(l, JUNK_SLOTS), junkSlot(l, 0));
+  });
 });
 
-test("toPond：畫面上的點換成池塘座標，池塘外面是 null", () => {
+test("toPond：水裡換成池塘座標，靠邊的算最邊邊，岸上是 null", () => {
   const l = computeLayout(390, 800);
   assert.deepEqual(toPond(l, l.pond.x, l.pond.y), { x: 0, y: 0 });
   const mid = toPond(l, l.pond.x + l.pond.w / 2, l.pond.y + l.pond.h / 2)!;
   assert.ok(Math.abs(mid.x - 0.5) < 1e-9 && Math.abs(mid.y - 0.5) < 1e-9);
-  assert.equal(toPond(l, 5, 300), null);
-  assert.equal(toPond(l, 200, 780), null);
+  assert.equal(toPond(l, 200, 20)!.y, 0);
+  assert.equal(toPond(l, 200, l.water.h + 5), null);
 });
 
-test("連續格子在草地上，不會蓋到池塘（點池塘丟竿不受影響）", () => {
-  for (const [w, h] of [[320, 568], [390, 800], [768, 1024], [760, 360], [568, 320], [932, 430]]) {
-    const l = computeLayout(w, h);
-    assert.equal(toPond(l, l.streak.x, l.streak.y - 14), null, `${w}×${h}`);
-    assert.ok(l.streak.x - 40 >= 0 && l.streak.x + 40 <= w, `${w}×${h} 左右`);
-  }
+test("連續格子在岸上（點水丟竿不受影響），不會疊到按鈕", () => {
+  each((l, name) => {
+    assert.equal(toPond(l, l.streak.x, l.streak.y), null, name);
+    assert.ok(l.streak.x - 40 >= 0 && l.streak.x + 40 <= l.w, `${name} 左右`);
+    assert.ok(Math.abs(l.streak.y - l.bucket.y) >= l.button / 2 + 14, `${name} 按鈕`);
+  });
 });
 
-test("手機橫放：水桶（含右上角的數字）和餌盒不會疊在一起", () => {
-  for (const [w, h] of [[568, 320], [667, 375], [760, 360], [844, 390], [932, 430]]) {
-    const l = computeLayout(w, h);
-    // 水桶按鈕的圖在 bucket.x + 10 置中、約 80px 寬，數字再往右凸 8px；餌盒是 64px 的方塊
-    const bucketRight = l.bucket.x + 10 + 40 + 8;
-    assert.ok(l.bait.x - 32 >= bucketRight + 2, `${w}×${h}`);
-    assert.ok(l.bait.x + 32 <= w - 4, `${w}×${h} 餌盒在畫面裡`);
-  }
+test("reelLift：鉤子在下面時畫面往上移，魚不會被捲線輪蓋住；在上面或橫拿時不動", () => {
+  each((l, name) => {
+    const low = l.pond.y + l.pond.h * 0.96;
+    if (l.landscape) {
+      assert.equal(reelLift(l, low), 0, name);
+      return;
+    }
+    const fish = 30 * l.fishScale;
+    assert.ok(low - reelLift(l, low) + fish <= l.reel.y - l.reel.size / 2, name);
+    assert.equal(reelLift(l, l.pond.y), 0, name);
+  });
+});
+
+test("螢幕越大魚越大，手機上也比原本大", () => {
+  const phone = computeLayout(390, 844).fishScale;
+  const tablet = computeLayout(1024, 768).fishScale;
+  assert.ok(phone >= 1.25 && phone <= 1.4, `${phone}`);
+  assert.ok(tablet > phone);
+  assert.ok(computeLayout(740, 360).fishScale >= 1.25);
 });

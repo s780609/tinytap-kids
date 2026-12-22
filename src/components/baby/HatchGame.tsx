@@ -4,11 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { audioManager } from "@/lib/audio/AudioManager";
 import { useSettings } from "@/lib/settings/SettingsContext";
 import { ParticleEngine } from "@/lib/particles/ParticleEngine";
-import ParticleCanvas from "./ParticleCanvas";
-import { ANIMALS } from "@/components/svg/animals";
-import { CatchIcon } from "@/components/toddler/fishing/CatchIcon";
-import type { CatchKind } from "@/lib/fishing/fishingLogic";
+import { Star } from "@/components/ui/icons";
+import { buzz } from "@/lib/utils/haptics";
+import { FRIENDS_KEY, addFriend, formatFriends, parseFriends } from "@/lib/hatch/friends";
 import {
+  CRACKS_TO_HATCH,
   HATCHLINGS,
   NEST_SIZE,
   applyTap,
@@ -30,9 +30,11 @@ import {
   type Hatchling,
   type Walker,
 } from "@/lib/hatch/hatch";
-import { EggHalf, Nest } from "./EggArt";
-import { DinoArt } from "./DinoArt";
+import BabyBar, { BarButton } from "./BabyBar";
+import { EggEyes, EggHalf, Nest } from "./EggArt";
+import { FriendSheet, HatchlingArt } from "./HatchFriends";
 import { HatOverlay } from "./HiderArt";
+import ParticleCanvas from "./ParticleCanvas";
 import { babySfx, playCall, sayName } from "./babySfx";
 import { dinoRoar } from "./hatchSfx";
 
@@ -44,18 +46,6 @@ const HATCH_LOCK_MS = 600;
 const NEXT_EGG_MS = 450;
 /** 沒人碰多久，蛋會自己動一下（裡面有東西！） */
 const IDLE_MS = 2600;
-
-/** 蛋的寬度（高度是 1.2 倍）：直向看寬度、橫向看高度 */
-const EGG_W = "min(30vw, 30dvh)";
-/** 草地上小動物的大小 */
-const WALKER = "min(20vw, 17dvh)";
-
-function HatchlingArt({ h, size }: { h: Hatchling; size: number }) {
-  if (h.kind === "sea") return <CatchIcon kind={h.name as CatchKind} size={size} />;
-  if (h.kind === "dino") return <DinoArt kind={h.name as DinoKind} size={size} />;
-  const Comp = ANIMALS.find((a) => a.name === h.name)?.component;
-  return Comp ? <Comp size={size} /> : null;
-}
 
 // 伺服器端先畫固定的第一窩（中間是恐龍蛋）；載入後才隨機挑動物，避免 hydration 不一致
 const FIRST_KINDS: EggKind[] = ["plain", "dino", "plain"];
@@ -100,7 +90,12 @@ export default function HatchGame() {
   const { settings } = useSettings();
   const [eggs, setEggs] = useState<(EggState | null)[]>(FIRST);
   const [walkers, setWalkers] = useState<WalkerView[]>([]);
-  const [lastLabel, setLastLabel] = useState("");
+  const [note, setNote] = useState<string>();
+  /** 孵過的朋友（HATCHLINGS 的編號） */
+  const [friends, setFriends] = useState<number[]>([]);
+  const [showFriends, setShowFriends] = useState(false);
+  const friendsRef = useRef<number[]>([]);
+  const bookRef = useRef<HTMLButtonElement>(null);
   const eggsRef = useRef<(EggState | null)[]>(FIRST);
   const historyRef = useRef<number[]>([]);
   const sinceGoldRef = useRef(1);
@@ -110,6 +105,7 @@ export default function HatchGame() {
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const lastTapRef = useRef(0);
   const plinkRef = useRef(0);
+  const starRef = useRef<HTMLSpanElement>(null);
   const engineRef = useRef<ParticleEngine | null>(null);
   const slotEls = useRef<(HTMLDivElement | null)[]>([]);
   const eggEls = useRef<(HTMLDivElement | null)[]>([]);
@@ -145,6 +141,7 @@ export default function HatchGame() {
       sinceGold: sinceGoldRef.current,
       avoidStyles: others.filter((x) => x.kind === "plain").map((x) => x.style),
       inNest: others.map((x) => x.hatchling),
+      unseen: HATCHLINGS.map((_, j) => j).filter((j) => !friendsRef.current.includes(j)),
       kind,
     });
     sinceGoldRef.current = nextSinceGold(sinceGoldRef.current, e.kind);
@@ -211,6 +208,12 @@ export default function HatchGame() {
     const raf = rafRef;
     // 載入後才隨機挑蛋裡的動物（第一窩的種類固定）
     const id = setTimeout(() => {
+      try {
+        friendsRef.current = parseFriends(localStorage.getItem(FRIENDS_KEY));
+      } catch {
+        // 無痕模式讀不到就從零開始
+      }
+      setFriends(friendsRef.current);
       roundRef.current = 0;
       const first: EggState[] = [];
       for (let i = 0; i < NEST_SIZE; i++) {
@@ -269,6 +272,36 @@ export default function HatchGame() {
     return r ? { x: r.left + r.width / 2, y: r.top + r.height * 0.4 } : null;
   };
 
+  /** 第一次孵出來的動物：記到朋友簿裡，一顆星星飛過去，按鈕跳一下 */
+  const meet = (hatchling: number, from: { x: number; y: number } | null) => {
+    const next = addFriend(friendsRef.current, hatchling);
+    if (next === friendsRef.current) return false;
+    friendsRef.current = next;
+    setFriends(next);
+    try {
+      localStorage.setItem(FRIENDS_KEY, formatFriends(next));
+    } catch {
+      // 存不了就只記這一次
+    }
+    const book = bookRef.current;
+    const star = starRef.current;
+    if (!book || !star || !from) return true;
+    const r = book.getBoundingClientRect();
+    const to = `translate(${r.left + r.width / 2 - 24}px, ${r.top + r.height / 2 - 24}px)`;
+    star.animate(
+      [
+        { transform: `translate(${from.x - 24}px, ${from.y - 24}px) scale(0.2)`, opacity: 1 },
+        { transform: `translate(${from.x - 24}px, ${from.y - 90}px) scale(1.5)`, opacity: 1, offset: 0.35 },
+        { transform: `${to} scale(0.5) rotate(200deg)`, opacity: 1 },
+      ],
+      { duration: 900, easing: "ease-in-out" }
+    ).onfinish = () => {
+      book.animate([{ scale: "1" }, { scale: "1.3" }, { scale: "1" }], { duration: 360, easing: "ease-out" });
+      babySfx.twinkle();
+    };
+    return true;
+  };
+
   /** 孵出來的小動物跳到草地上，空的鳥巢等一下滾來新的蛋 */
   const scheduleJump = (i: number) => {
     const old = slotTimersRef.current[i];
@@ -312,7 +345,7 @@ export default function HatchGame() {
 
     if (result === "crack") {
       babySfx.crack(e.cracks + 1);
-      navigator.vibrate?.(15);
+      buzz("tap");
       if (e.kind === "gold") {
         babySfx.twinkle();
         const p = eggCenter(i);
@@ -326,8 +359,9 @@ export default function HatchGame() {
     hatchedAtRef.current[i] = now;
     historyRef.current = [...historyRef.current, e.hatchling];
     setSlot(i, applyTap(e));
-    setLastLabel(h.label);
+    buzz("success");
     const p = eggCenter(i);
+    setNote(meet(e.hatchling, p) ? `新朋友，${h.label}！` : `是${h.label}！`);
     if (e.kind === "gold") {
       babySfx.fanfare();
       babySfx.twinkle();
@@ -359,11 +393,14 @@ export default function HatchGame() {
 
   /** 拍到空白的地方：離手指最近的蛋裂一下；蛋都孵出來了就叮一聲 */
   const tapBackground = (e: React.PointerEvent) => {
-    const centers = eggEls.current.map((el) => {
-      const r = el?.getBoundingClientRect();
-      return r ? r.left + r.width / 2 : Infinity;
-    });
-    const i = nearestEgg(eggsRef.current, centers, e.clientX);
+    const rects = eggEls.current.map((el) => el?.getBoundingClientRect());
+    const i = nearestEgg(
+      eggsRef.current,
+      rects.map((r) => (r ? r.left + r.width / 2 : Infinity)),
+      e.clientX,
+      rects.map((r) => (r ? r.top + r.height / 2 : Infinity)),
+      e.clientY
+    );
     if (i >= 0) {
       tapEgg(i, e.timeStamp);
       return;
@@ -373,159 +410,162 @@ export default function HatchGame() {
   };
 
   return (
-    <div
-      className="fixed inset-0 flex flex-col items-center select-none overflow-hidden"
-      style={{
-        touchAction: "none",
-        background: "linear-gradient(#B3E5FC, #E1F5FE)",
-      }}
-      onPointerDown={tapBackground}
-      onContextMenu={(e) => e.preventDefault()}
-    >
-      <ParticleCanvas engineRef={engineRef} />
-
-      {/* 背景：太陽、雲 */}
-      <span className="absolute right-[6%] top-[5%] w-16 h-16 rounded-full bg-[#FFE082] shadow-[0_0_40px_#FFE082] pointer-events-none" />
-      <span className="absolute left-[14%] top-[16%] w-24 h-8 rounded-full bg-white/80 pointer-events-none" />
-      <span className="absolute left-[18%] top-[12%] w-12 h-10 rounded-full bg-white/80 pointer-events-none" />
-
-      <h1 className="relative mt-5 landscape:mt-2 text-3xl font-black text-[#FF8A65] animate-bounce-in pointer-events-none">
-        🥚 敲敲蛋
-      </h1>
-      <p
-        key={lastLabel}
-        className="relative mt-1 text-base font-bold text-[#5D4037]/70 pointer-events-none animate-bounce-in"
-      >
-        {lastLabel ? `是${lastLabel}！` : "誰在蛋裡面？點點看！"}
-      </p>
-
-      {/* 鳥巢裡的一排蛋：每一欄整欄都可以點 */}
-      <div className="relative flex-1 min-h-0 w-full flex justify-center">
-        <span className="absolute inset-x-0 bottom-0 h-[15%] bg-[#C5E1A5] pointer-events-none" />
-        <div className="relative w-full max-w-3xl grid grid-cols-3 px-2">
-          {eggs.map((egg, i) => {
-            const h = egg ? HATCHLINGS[egg.hatchling] : null;
-            return (
-              <div
-                key={i}
-                ref={(el) => {
-                  slotEls.current[i] = el;
-                }}
-                className="relative flex flex-col items-center justify-end pb-1"
-                onPointerDown={(e) => {
-                  e.stopPropagation();
-                  tapEgg(i, e.timeStamp);
-                }}
-              >
-                <div className="relative pointer-events-none" style={{ width: EGG_W, height: `calc(${EGG_W} * 1.2)` }}>
-                  {egg && h && (
-                    <div key={egg.round} className="hatch-roll-in absolute inset-0">
-                      <div
-                        ref={(el) => {
-                          eggEls.current[i] = el;
-                        }}
-                        className="absolute inset-0"
-                        style={{ transformOrigin: "50% 90%" }}
-                      >
-                        {egg.kind === "gold" && (
-                          <span
-                            className="absolute -inset-[18%] rounded-full animate-pulse"
-                            style={{
-                              background: "radial-gradient(closest-side, #FFF59D, #FFF59D00)",
-                            }}
-                          />
-                        )}
-                        {egg.hatched && (
-                          <span
-                            ref={(el) => {
-                              chickEls.current[i] = el;
-                            }}
-                            className="absolute left-0 bottom-[30%] z-[1] w-full aspect-square"
-                          >
-                            <span className="hatch-rise absolute left-1/2 bottom-0 w-[104%] aspect-square">
-                              <HatchlingArt h={h} size={120} />
-                              {egg.kind === "gold" && <HatOverlay animal={h.name} kind="crown" />}
-                            </span>
-                          </span>
-                        )}
-                        <EggHalf
-                          style={eggStyle(egg)}
-                          cracks={egg.cracks}
-                          part="bottom"
-                          className="absolute inset-0 z-[2] w-full h-full"
-                        />
-                        <EggHalf
-                          style={eggStyle(egg)}
-                          cracks={egg.cracks}
-                          part="top"
-                          className={`absolute inset-0 z-[3] w-full h-full ${egg.hatched ? "hatch-fly" : ""}`}
-                        />
-                      </div>
-                    </div>
-                  )}
-                </div>
-                <Nest
-                  className="relative z-[4] pointer-events-none"
-                  style={{
-                    width: `min(${EGG_W} * 1.35, 31vw)`,
-                    marginTop: `calc(${EGG_W} * -0.3)`,
-                  }}
-                />
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* 草地：孵出來的小動物走來走去，可以摸 */}
+    <>
       <div
-        ref={fieldRef}
-        className="relative w-full h-[34%] landscape:h-[30%] shrink-0"
-        style={{ background: "linear-gradient(#C5E1A5, #9CCC65)" }}
+        className="baby-layout select-none"
+        style={{ background: "linear-gradient(#9FDBFF, #E1F5FE 55%)" }}
+        onPointerDown={tapBackground}
+        onContextMenu={(e) => e.preventDefault()}
       >
-        {walkers.map((v) => {
-          const h = HATCHLINGS[v.hatchling];
-          const scale = 0.8 + v.lane * 0.3;
-          return (
-            <span
-              key={v.id}
-              ref={(el) => {
-                if (el) walkerSlot(v.id).outer = el;
-                else walkerEls.current.delete(v.id);
-              }}
-              className="absolute left-0 w-0 h-0"
-              style={{
-                bottom: `${6 + (1 - v.lane) * 50}%`,
-                zIndex: Math.round(v.lane * 10),
-              }}
-            >
-              <span
-                className="absolute bottom-0 left-0 -translate-x-1/2 animate-bounce-in"
-                style={{
-                  width: `calc(${WALKER} * ${scale})`,
-                  aspectRatio: "1",
-                }}
-                onPointerDown={(e) => {
-                  e.stopPropagation();
-                  pokeWalkerById(v.id, e);
-                }}
-              >
-                <span className="absolute inset-x-[18%] bottom-[-4%] h-[12%] rounded-full bg-black/15" />
-                <span
+        <ParticleCanvas engineRef={engineRef} />
+
+        {/* 背景：太陽、雲、遠近兩座山坡 */}
+        <div className="absolute inset-0 pointer-events-none" aria-hidden>
+          <span className="absolute right-[5%] top-[13%] landscape:top-[8%] w-16 h-16 rounded-full bg-[#FFE082] shadow-[0_0_40px_#FFE082]" />
+          <span className="absolute left-[8%] landscape:left-[34%] top-[18%] landscape:top-[9%] w-20 h-7 rounded-full bg-white/85" />
+          <span className="absolute left-[12%] landscape:left-[36%] top-[15.5%] landscape:top-[5%] w-10 h-9 rounded-full bg-white/85" />
+          <span className="absolute -left-[30%] w-[130%] top-[38%] landscape:top-[52%] h-full rounded-[50%_50%_0_0/12%_12%_0_0] bg-[#B5DD94]" />
+          <span className="absolute -right-[30%] w-[130%] top-[62%] landscape:top-[66%] h-full rounded-[50%_50%_0_0/12%_12%_0_0] bg-[#9FD07A]" />
+        </div>
+
+        <BabyBar title="敲敲蛋" note={note}>
+          <BarButton
+            ref={bookRef}
+            label={`我的朋友，認識 ${friends.length} 個`}
+            icon="book"
+            tone="orange"
+            badge={friends.length}
+            onPress={() => {
+              audioManager.pop();
+              setShowFriends(true);
+            }}
+          />
+        </BabyBar>
+
+        <div className="relative min-h-0 flex flex-col">
+          {/* 每一格整格都可以點，不用剛好點到蛋 */}
+          <div className="hatch-yard">
+            {eggs.map((egg, i) => {
+              const h = egg ? HATCHLINGS[egg.hatchling] : null;
+              return (
+                <div
+                  key={i}
                   ref={(el) => {
-                    if (el) walkerSlot(v.id).inner = el;
+                    slotEls.current[i] = el;
                   }}
-                  className="absolute inset-0 [&>svg]:w-full [&>svg]:h-full"
-                  style={{ transformOrigin: "50% 100%" }}
+                  className="hatch-slot"
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    tapEgg(i, e.timeStamp);
+                  }}
                 >
-                  <HatchlingArt h={h} size={80} />
-                  {v.gold && <HatOverlay animal={h.name} kind="crown" />}
+                  <div className="hatch-egg pointer-events-none">
+                    {egg && h && (
+                      <div key={egg.round} className="hatch-roll-in absolute inset-0">
+                        <div
+                          ref={(el) => {
+                            eggEls.current[i] = el;
+                          }}
+                          className="absolute inset-0"
+                          style={{ transformOrigin: "50% 90%" }}
+                        >
+                          {egg.kind === "gold" && (
+                            <span
+                              className="absolute -inset-[18%] rounded-full animate-pulse"
+                              style={{ background: "radial-gradient(closest-side, #FFF59D, #FFF59D00)" }}
+                            />
+                          )}
+                          {egg.hatched && (
+                            <span
+                              ref={(el) => {
+                                chickEls.current[i] = el;
+                              }}
+                              className="absolute left-0 bottom-[30%] z-[1] w-full aspect-square"
+                            >
+                              <span className="hatch-rise absolute left-1/2 bottom-0 w-[104%] aspect-square">
+                                <HatchlingArt h={h} size={120} />
+                                {egg.kind === "gold" && <HatOverlay animal={h.name} kind="crown" />}
+                              </span>
+                            </span>
+                          )}
+                          {egg.cracks >= CRACKS_TO_HATCH && !egg.hatched && (
+                            <EggEyes className="absolute inset-0 w-full h-full" />
+                          )}
+                          <EggHalf
+                            style={eggStyle(egg)}
+                            cracks={egg.cracks}
+                            part="bottom"
+                            className="absolute inset-0 z-[2] w-full h-full"
+                          />
+                          <EggHalf
+                            style={eggStyle(egg)}
+                            cracks={egg.cracks}
+                            part="top"
+                            className={`absolute inset-0 z-[3] w-full h-full ${
+                              egg.hatched ? "hatch-fly" : egg.cracks >= CRACKS_TO_HATCH ? "hatch-lift" : ""
+                            }`}
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  <Nest className="hatch-nest pointer-events-none" />
+                </div>
+              );
+            })}
+          </div>
+
+          {/* 草地：孵出來的小動物走來走去，可以摸 */}
+          <div ref={fieldRef} className="hatch-field">
+            {walkers.map((v) => {
+              const h = HATCHLINGS[v.hatchling];
+              return (
+                <span
+                  key={v.id}
+                  ref={(el) => {
+                    if (el) walkerSlot(v.id).outer = el;
+                    else walkerEls.current.delete(v.id);
+                  }}
+                  className="absolute left-0 w-0 h-0"
+                  style={{
+                    bottom: `calc(6px + var(--sab) + ${(1 - v.lane) * 38}%)`,
+                    zIndex: 5 + Math.round(v.lane * 10),
+                  }}
+                >
+                  <span
+                    className="absolute bottom-0 left-0 -translate-x-1/2 animate-bounce-in aspect-square"
+                    style={{ width: `calc(var(--walker) * ${0.85 + v.lane * 0.25})` }}
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      pokeWalkerById(v.id, e);
+                    }}
+                  >
+                    <span className="absolute inset-x-[18%] bottom-[-4%] h-[12%] rounded-full bg-black/15" />
+                    <span
+                      ref={(el) => {
+                        if (el) walkerSlot(v.id).inner = el;
+                      }}
+                      className="absolute inset-0 [&>svg]:w-full [&>svg]:h-full"
+                      style={{ transformOrigin: "50% 100%" }}
+                    >
+                      <HatchlingArt h={h} size={80} />
+                      {v.gold && <HatOverlay animal={h.name} kind="crown" />}
+                    </span>
+                  </span>
                 </span>
-              </span>
-            </span>
-          );
-        })}
+              );
+            })}
+          </div>
+        </div>
+
+        <span ref={starRef} className="fixed left-0 top-0 z-50 opacity-0 pointer-events-none" aria-hidden>
+          <Star size={48} />
+        </span>
       </div>
-    </div>
+
+      {showFriends && (
+        <FriendSheet friends={friends} onCall={callHatchling} onClose={() => setShowFriends(false)} />
+      )}
+    </>
   );
 }

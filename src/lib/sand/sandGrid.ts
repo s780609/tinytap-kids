@@ -21,6 +21,9 @@ const TINT_MASK = 3;
 export const TINT_COUNT = 4;
 /** 濕沙旗標（只對沙有意義）：顏色變深、比較黏，落差夠大才會滑下去 */
 export const WET = 32;
+const DYE_SHIFT = 6;
+/** 染色沙有幾種（0 是原色沙，1～3 是染過的） */
+export const DYE_COUNT = 3;
 
 /** 被擠開的沙最遠落在工具外側幾格內 */
 const DISPLACE_SPREAD = 10;
@@ -45,7 +48,7 @@ const WAKE_ROWS_UP = Math.max(WET_SLIDE_DROP, SOAK_DEPTH) + 1;
 export interface SandGrid {
   cols: number;
   rows: number;
-  /** 每格一個位元組：低 3 位元是種類，接著 2 位元色差，再來是濕沙旗標 */
+  /** 每格一個位元組：低 3 位元是種類，接著 2 位元色差、1 位元濕沙旗標，最高 2 位元是染色 */
   cells: Uint8Array;
 }
 
@@ -63,7 +66,6 @@ export interface Region {
 export interface ToolProfile {
   id: string;
   label: string;
-  emoji: string;
   color: string;
   /** 工具半寬（px） */
   halfWidth: number;
@@ -81,6 +83,8 @@ type Inside = (col: number, row: number) => boolean;
 
 export const kindOf = (cell: number) => cell & KIND_MASK;
 export const tintOf = (cell: number) => (cell >> TINT_SHIFT) & TINT_MASK;
+/** 沙染成第幾種顏色（0 = 原色）；推、壓、弄濕、沖散都不會褪色 */
+export const dyeOf = (cell: number) => cell >> DYE_SHIFT;
 export const isWet = (cell: number) => (cell & WET) !== 0 && isSand(cell);
 
 const randomTint = (rand: Rand) => Math.floor(rand() * TINT_COUNT) << TINT_SHIFT;
@@ -159,6 +163,38 @@ export function createSandGrid(
     }
   }
   return { cols, rows, cells };
+}
+
+/** 直拿、橫拿之間高度差這麼多就不是「網址列收起來」這種小變化 */
+const BIG_RESIZE = 0.2;
+
+/**
+ * 畫面大小改變時舊的第 row 列要搬到哪一列。小變化從底部對齊；
+ * 轉方向時照高度比例縮放，沙堆才不會高到超出畫面。
+ */
+export function resizeRow(row: number, oldRows: number, rows: number): number {
+  const up = oldRows - 1 - row;
+  const k = Math.abs(rows / oldRows - 1) < BIG_RESIZE ? 1 : rows / oldRows;
+  return Math.max(0, Math.min(rows - 1, rows - 1 - Math.round(up * k)));
+}
+
+export const resizeCol = (col: number, oldCols: number, cols: number) =>
+  Math.max(0, Math.min(cols - 1, Math.round((col * (cols - 1)) / Math.max(1, oldCols - 1))));
+
+/** 畫面大小改變時保留原本的沙：每一格就近去舊沙盤找對應的那一格 */
+export function resizeGrid(old: SandGrid, cols: number, rows: number): SandGrid {
+  if (old.cols === cols && old.rows === rows) return old;
+  const g: SandGrid = { cols, rows, cells: new Uint8Array(cols * rows) };
+  const small = Math.abs(rows / old.rows - 1) < BIG_RESIZE;
+  for (let r = 0; r < rows; r++) {
+    const up = rows - 1 - r;
+    const src = old.rows - 1 - (small ? up : Math.floor((up * old.rows) / rows));
+    if (src < 0) continue;
+    for (let c = 0; c < cols; c++) {
+      g.cells[r * cols + c] = old.cells[src * old.cols + resizeCol(c, cols, old.cols)];
+    }
+  }
+  return g;
 }
 
 export function countSand(g: SandGrid): number {
@@ -587,7 +623,7 @@ function pour(
 
 /**
  * 在 (col, row) 附近 spreadCols 寬的範圍內放入最多 count 粒鬆沙，只放進空格。
- * 回傳實際加入的粒數。
+ * dye 是染色（0 = 原色）。回傳實際加入的粒數。
  */
 export function pourGrid(
   g: SandGrid,
@@ -596,9 +632,10 @@ export function pourGrid(
   count: number,
   spreadCols: number,
   rand: Rand = Math.random,
-  dirty?: Region
+  dirty?: Region,
+  dye = 0
 ): number {
-  return pour(g, col, row, count, spreadCols, LOOSE, rand, dirty);
+  return pour(g, col, row, count, spreadCols, LOOSE | (dye << DYE_SHIFT), rand, dirty);
 }
 
 /** 跟 pourGrid 一樣，但倒的是水。 */
@@ -659,7 +696,6 @@ export const TOOL_PROFILES: ToolProfile[] = [
   {
     id: "flat",
     label: "壓平",
-    emoji: "🟦",
     color: "#4FC3F7",
     halfWidth: 48,
     bodyHeight: 26,
@@ -668,7 +704,6 @@ export const TOOL_PROFILES: ToolProfile[] = [
   {
     id: "castle",
     label: "城堡",
-    emoji: "🏰",
     color: "#EF5350",
     halfWidth: 65,
     bodyHeight: 58,
@@ -681,7 +716,6 @@ export const TOOL_PROFILES: ToolProfile[] = [
   {
     id: "wave",
     label: "波浪",
-    emoji: "🌊",
     color: "#81C784",
     halfWidth: 54,
     bodyHeight: 44,
@@ -690,7 +724,6 @@ export const TOOL_PROFILES: ToolProfile[] = [
   {
     id: "dome",
     label: "小山",
-    emoji: "⛰️",
     color: "#FFD54F",
     halfWidth: 42,
     bodyHeight: 54,
@@ -699,7 +732,6 @@ export const TOOL_PROFILES: ToolProfile[] = [
   {
     id: "tower",
     label: "高塔",
-    emoji: "🗼",
     color: "#BA68C8",
     halfWidth: 30,
     bodyHeight: 86,
@@ -713,7 +745,6 @@ export const TOOL_PROFILES: ToolProfile[] = [
   {
     id: "steps",
     label: "金字塔",
-    emoji: "🔺",
     color: "#FF8A65",
     halfWidth: 60,
     bodyHeight: 62,
@@ -723,7 +754,6 @@ export const TOOL_PROFILES: ToolProfile[] = [
   {
     id: "heart",
     label: "愛心",
-    emoji: "💗",
     color: "#F06292",
     halfWidth: 44,
     bodyHeight: 56,

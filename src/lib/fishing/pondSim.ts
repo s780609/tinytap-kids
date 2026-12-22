@@ -109,6 +109,8 @@ export type PondEvent =
 export const CAST_DURATION = 0.7;
 export const LAND_DURATION = 0.6;
 export const FLY_DURATION = 0.6;
+/** 捲線捲到最後，魚已經被拉到竿尖幾成的路（剩下的由 landing 一口氣拉完） */
+export const REEL_PULL = 0.65;
 /** 魚游向餌的速度（每秒移動的池寬比例） */
 const APPROACH_SPEED = 0.35;
 const SPARKLE_EVERY = 0.35;
@@ -178,6 +180,9 @@ export function reelTo(sim: PondSim, accum: number, out: PondEvent[]): void {
     out.push({ type: "reeled", swimmer: hooked });
   }
 }
+
+/** 收線收到幾成（0～1） */
+export const reelProgress = (sim: PondSim) => Math.min(1, Math.abs(sim.reelAccum) / (sim.reelNeeded * 360));
 
 /** 掛在竿尖的時候才能決定 */
 const showing = (sim: PondSim) => sim.phase === "landing" && sim.landing.stage === "show" && !!sim.hooked;
@@ -367,6 +372,9 @@ export function stepPond(sim: PondSim, dt: number, env: PondEnv, out: PondEvent[
         sim.reelTurns = 0;
         sim.phase = "hooked";
         sim.dip = 1;
+        // 收線時從這裡一路拉向竿尖
+        hook.fromX = hook.x;
+        hook.fromY = hook.y;
         if (type.reaction === "strong") sim.shake = 9;
         out.push({ type: "bite", swimmer: attracted });
       } else {
@@ -378,6 +386,14 @@ export function stepPond(sim: PondSim, dt: number, env: PondEnv, out: PondEvent[
   } else if (p === "hooked" && sim.hooked) {
     const s = sim.hooked;
     const wiggle = strong ? 2.2 : 1;
+    // 捲多少線，魚就被拉近多少；大魚會左右甩，快到了才沒力氣
+    const k = reelProgress(sim);
+    const swing = strong ? Math.sin(sim.time * 3.2) * 0.05 * (1 - k) : 0;
+    const tx = hook.fromX + (env.tipX - hook.fromX) * k * REEL_PULL + swing;
+    const ty = hook.fromY + (env.tipY - hook.fromY) * k * REEL_PULL;
+    const follow = Math.min(1, dt * 7);
+    hook.x += (Math.max(0.05, Math.min(0.95, tx)) - hook.x) * follow;
+    hook.y += (ty - hook.y) * follow;
     s.phase += dt * 10;
     s.x = hook.x + Math.sin(s.phase) * 0.012 * wiggle;
     s.y = hook.y + 0.01 + Math.cos(s.phase * 0.7) * 0.008 * wiggle;

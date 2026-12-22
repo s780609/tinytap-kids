@@ -41,12 +41,12 @@ export const DINOS: Dino[] = [
 ];
 
 export const LEVELS = [
-  { label: "🐣 4 片", cols: 2, rows: 2 },
-  { label: "🦕 6 片", cols: 3, rows: 2 },
-  { label: "🦖 8 片", cols: 4, rows: 2 },
+  { cols: 2, rows: 2 },
+  { cols: 3, rows: 2 },
+  { cols: 4, rows: 2 },
   // 下面兩種是給大一點的小朋友挑戰的，要自己選
-  { label: "🦴 12 片", cols: 4, rows: 3 },
-  { label: "🌋 16 片", cols: 4, rows: 4 },
+  { cols: 4, rows: 3 },
+  { cols: 4, rows: 4 },
 ];
 
 /** 第一次進來的難度：8 片（跟原本一樣） */
@@ -90,31 +90,34 @@ export const TRAY_SCALE = 0.75;
 /** 碎片很多（12 片以上）時托盤上縮得更小，拼板才不會被擠得太小 */
 export const TRAY_SCALE_MANY = 0.6;
 
-/** 托盤上碎片縮小的比例：沒有榫頭不縮，碎片多的縮更小 */
+/** 為了讓拼板更大，托盤上的碎片最多再縮到這個比例，而且短邊不能小於 TRAY_MIN_PX */
+const TRAY_SCALE_FLOOR = 0.45;
+const TRAY_MIN_PX = 42;
+/** 拼板變大和碎片變小怎麼取捨：0 是只管拼板，1 是一樣重要 */
+const TRAY_WEIGHT = 0.5;
+
+/** 托盤上碎片縮小的比例（起點）：沒有榫頭不縮，碎片多的縮更小 */
 export function trayScaleFor(n: number, tabs: boolean): number {
   if (!tabs) return 1;
   return n >= 12 ? TRAY_SCALE_MANY : TRAY_SCALE;
 }
 
-/**
- * 在 w×h 的區域裡擺一塊正方形拼板和放碎片的托盤（碎片跟拼板上的格子一樣大）。
- * 托盤放在拼板下方或右邊、排成幾欄都試一遍，挑拼板最大的那種。
- * tabs 為 true 時碎片四周會凸出榫頭（最多 margin），托盤上的碎片縮成 trayScaleFor()，間距也把榫頭算進去。
- * spin 為 true 時（轉轉模式）碎片會轉 90 度，托盤上每格留成正方形，碎片置中，轉到哪個方向都不會壓到旁邊。
- */
-export function layoutPuzzle(
-  w: number,
-  h: number,
-  cols: number,
-  rows: number,
-  gap = 12,
-  tabs = false,
-  spin = false
-): PuzzleLayout {
+interface Fit {
+  size: number;
+  side: "bottom" | "right";
+  /** 托盤排幾欄 */
+  k: number;
+  ts: number;
+  /** 一片在托盤上連同榫頭的寬高、以及它佔的格子（以拼板邊長為 1） */
+  pw: number;
+  ph: number;
+  fw: number;
+  fh: number;
+}
+
+/** 托盤縮成 ts 時，拼板最大可以多大：托盤放下面或右邊、排成幾欄都試一遍 */
+function fitBoard(w: number, h: number, cols: number, rows: number, gap: number, e: number, ts: number, spin: boolean): Fit {
   const n = cols * rows;
-  const ts = trayScaleFor(n, tabs);
-  // 一片在托盤上佔的寬高（以拼板邊長為 1）
-  const e = tabs ? TAB * TAB_REACH * Math.min(1 / cols, 1 / rows) : 0;
   const pw = (1 / cols + 2 * e) * ts;
   const ph = (1 / rows + 2 * e) * ts;
   const fw = spin ? Math.max(pw, ph) : pw;
@@ -127,7 +130,39 @@ export function layoutPuzzle(
     if (bottom > best.size) best = { size: bottom, side: "bottom", k };
     if (right > best.size) best = { size: right, side: "right", k };
   }
+  return { ...best, ts, pw, ph, fw, fh };
+}
 
+/**
+ * 在 w×h 的區域裡擺一塊正方形拼板和放碎片的托盤（碎片跟拼板上的格子一樣大）。
+ * 托盤放在拼板下方或右邊、排成幾欄都試一遍，挑拼板最大的那種。
+ * tabs 為 true 時碎片四周會凸出榫頭（最多 margin），間距也把榫頭算進去；
+ * 托盤上的碎片從 trayScaleFor() 的比例開始縮，縮小一點能讓拼板明顯變大就再縮，但不會小到不好按。
+ * spin 為 true 時（轉轉模式）碎片會轉 90 度，托盤上每格留成正方形，碎片置中，轉到哪個方向都不會壓到旁邊。
+ */
+export function layoutPuzzle(
+  w: number,
+  h: number,
+  cols: number,
+  rows: number,
+  gap = 12,
+  tabs = false,
+  spin = false
+): PuzzleLayout {
+  const n = cols * rows;
+  const e = tabs ? TAB * TAB_REACH * Math.min(1 / cols, 1 / rows) : 0;
+  // 托盤用原本的比例排一次，再試縮小一點能不能換到夠大的拼板
+  const first = trayScaleFor(n, tabs);
+  let best = fitBoard(w, h, cols, rows, gap, e, first, spin);
+  if (tabs) {
+    const worth = (f: Fit) => f.size * f.ts ** TRAY_WEIGHT;
+    for (let ts = first - 0.05; ts >= TRAY_SCALE_FLOOR - 1e-9; ts -= 0.05) {
+      const f = fitBoard(w, h, cols, rows, gap, e, Math.round(ts * 100) / 100, spin);
+      if ((f.size / Math.max(cols, rows)) * f.ts >= TRAY_MIN_PX && worth(f) > worth(best)) best = f;
+    }
+  }
+
+  const { ts, pw, ph, fw, fh } = best;
   const size = Math.max(0, best.size);
   const { k, side } = best;
   const cellW = size / cols;

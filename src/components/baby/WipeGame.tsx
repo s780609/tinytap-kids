@@ -5,18 +5,26 @@ import { audioManager } from "@/lib/audio/AudioManager";
 import { useSettings } from "@/lib/settings/SettingsContext";
 import { ParticleEngine } from "@/lib/particles/ParticleEngine";
 import { HIDERS, pickHider } from "@/lib/peekaboo/peekaboo";
-import { clearedRatio, createGrid, regionRatio, wipeLine, type WipeGrid } from "@/lib/wipe/wipeGrid";
+import {
+  DONE_RATIO,
+  brushRadius,
+  clearedRatio,
+  createGrid,
+  regionRatio,
+  wipeLine,
+  type WipeGrid,
+} from "@/lib/wipe/wipeGrid";
 import { COVER_FLECKS, PEEK_RATIO, WIPE_SCENES, faceBox, nextScene } from "@/lib/wipe/wipeScenes";
+import { buzz } from "@/lib/utils/haptics";
+import BabyBar from "./BabyBar";
 import { HiderArt, callHider } from "./HiderArt";
 import ParticleCanvas from "./ParticleCanvas";
 import { COVER_SOUND, paintCover } from "./wipeCovers";
 import { babySfx } from "./babySfx";
 
-/** 手指擦的粗細（半徑，CSS px） */
-const BRUSH = 38;
 const CELL = 24;
-/** 擦掉這麼多就算擦乾淨 */
-const DONE_RATIO = 0.65;
+/** 剩下一點點時，刮刀從上往下刮乾淨要多久 */
+const SWEEP_MS = 750;
 /** 擦乾淨之後動物出來玩多久（每摸一下延長一點） */
 const REVEAL_MS = 3200;
 /** 最多玩多久就換下一張，寶寶一直摸也會看到新的 */
@@ -34,11 +42,50 @@ const HOP: Keyframe[] = [
   { transform: "translateY(0) scale(1)" },
 ];
 const SWAY: Keyframe[] = [{ transform: "rotate(-5deg)" }, { transform: "rotate(5deg)" }];
+/** 擦乾淨後每摸動物一下換一個動作：跳、轉圈圈、變大給你看 */
+const TRICKS: Keyframe[][] = [
+  HOP,
+  [{ transform: "rotate(0)" }, { transform: "rotate(-15deg) scale(1.05)", offset: 0.15 }, { transform: "rotate(360deg)" }],
+  [
+    { transform: "scale(1)" },
+    { transform: "scale(1.35, 1.25)", offset: 0.35 },
+    { transform: "scale(1.2, 1.35)", offset: 0.6 },
+    { transform: "scale(1)" },
+  ],
+];
 const SPIN: Keyframe[] = [
   { transform: "scale(1) rotate(0)" },
   { transform: "scale(1.35) rotate(-20deg)", offset: 0.4 },
   { transform: "scale(1) rotate(0)" },
 ];
+
+/** 有笑臉的海綿 */
+function Sponge({ className }: { className: string }) {
+  return (
+    <svg viewBox="0 0 100 100" className={className} aria-hidden>
+      <rect x={6} y={24} width={88} height={60} rx={16} fill="#DB9E10" />
+      <rect x={6} y={18} width={88} height={58} rx={16} fill="#FFCA3A" />
+      <g fill="#EDB21F">
+        <circle cx={20} cy={32} r={5} />
+        <circle cx={78} cy={30} r={6} />
+        <circle cx={84} cy={60} r={4} />
+        <circle cx={17} cy={62} r={4} />
+        <circle cx={50} cy={27} r={3.4} />
+      </g>
+      <circle cx={37} cy={44} r={5} fill="#24305E" />
+      <circle cx={63} cy={44} r={5} fill="#24305E" />
+      <path d="M41 54Q50 63 59 54" fill="none" stroke="#24305E" strokeWidth={4} strokeLinecap="round" />
+      <g fill="#fff">
+        <circle cx={14} cy={78} r={8} />
+        <circle cx={28} cy={84} r={10} />
+        <circle cx={45} cy={82} r={8} />
+        <circle cx={60} cy={86} r={9} />
+        <circle cx={76} cy={83} r={10} />
+        <circle cx={90} cy={76} r={6} />
+      </g>
+    </svg>
+  );
+}
 
 interface Segment {
   x0: number;
@@ -53,7 +100,7 @@ export default function WipeGame() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const ctxRef = useRef<CanvasRenderingContext2D | null>(null);
   const gridRef = useRef<WipeGrid | null>(null);
-  const sizeRef = useRef({ w: 0, h: 0 });
+  const sizeRef = useRef({ w: 0, h: 0, brush: 46 });
   const pointersRef = useRef(new Map<number, { x: number; y: number }>());
   /** 這一格還沒畫的擦拭線段：pointermove 只記下來，下一個畫面一次畫完 */
   const pendingRef = useRef<Segment[]>([]);
@@ -67,7 +114,13 @@ export default function WipeGame() {
   const revealStartRef = useRef(0);
   const revealTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const sweepRef = useRef<number | null>(null);
+  const trickRef = useRef(0);
   const animalRef = useRef<HTMLSpanElement>(null);
+  /** 動物走去哪裡（擦乾淨後點哪裡牠就跳過去） */
+  const moverRef = useRef<HTMLSpanElement>(null);
+  const spongeRef = useRef<HTMLDivElement>(null);
+  const squeegeeRef = useRef<HTMLDivElement>(null);
   const swayRef = useRef<Animation | null>(null);
   const engineRef = useRef<ParticleEngine | null>(null);
 
@@ -75,6 +128,8 @@ export default function WipeGame() {
   const [pic, setPic] = useState(0);
   const [scene, setScene] = useState(0);
   const [done, setDone] = useState(false);
+  /** 這一張開始擦了沒；還沒擦之前海綿在中間自己晃，告訴寶寶可以擦 */
+  const [touched, setTouched] = useState(false);
 
   useEffect(() => {
     audioManager.init();
@@ -97,11 +152,23 @@ export default function WipeGame() {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     paintCover(ctx, WIPE_SCENES[sceneIdx].cover, w, h);
     ctxRef.current = ctx;
-    sizeRef.current = { w, h };
+    sizeRef.current = { w, h, brush: brushRadius(w, h) };
     gridRef.current = createGrid(w, h, CELL);
     pointersRef.current.clear();
     pendingRef.current = [];
     peekedRef.current = false;
+    moveSponge(w / 2, h / 2);
+    setTouched(false);
+  };
+
+  /** 海綿跟著手指走，看得出來一次擦多寬 */
+  const moveSponge = (x: number, y: number) => {
+    const el = spongeRef.current;
+    if (!el) return;
+    const size = sizeRef.current.brush * 2;
+    el.style.width = `${size}px`;
+    el.style.height = `${size}px`;
+    el.style.transform = `translate(${x - size / 2}px, ${y - size / 2}px)`;
   };
 
   useEffect(() => {
@@ -109,6 +176,7 @@ export default function WipeGame() {
     const timers = timersRef;
     const reveal = revealTimerRef;
     const raf = rafRef;
+    const sweep = sweepRef;
     if (!wrapper) return;
     // 畫面大小改變（轉向）時重新蓋一層
     const ro = new ResizeObserver(() => {
@@ -122,7 +190,10 @@ export default function WipeGame() {
       timers.current.forEach(clearTimeout);
       if (reveal.current) clearTimeout(reveal.current);
       if (raf.current !== null) cancelAnimationFrame(raf.current);
+      if (sweep.current !== null) cancelAnimationFrame(sweep.current);
     };
+    // paint 只用到 ref 與 setState，掛載時裝一次就好
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   /** 換下一張：先讓遮蓋物淡入蓋住，再換底下的圖，小朋友不會先看到答案 */
@@ -140,6 +211,7 @@ export default function WipeGame() {
         picRef.current = pickHider([picRef.current]);
         setScene(next);
         setPic(picRef.current);
+        if (moverRef.current) moverRef.current.style.transform = "";
       }, FOG_FADE_MS)
     );
   };
@@ -153,12 +225,38 @@ export default function WipeGame() {
 
   const hop = () => animalRef.current?.animate(HOP, { duration: 420, easing: "ease-out", composite: "add" });
 
-  const celebrate = (now: number) => {
+  /** 只剩一點點：一把刮刀從上面刮到下面，把剩下的帶走，再慶祝 */
+  const sweepAway = (start: number) => {
     doneRef.current = true;
     pointersRef.current.clear();
     pendingRef.current = [];
+    audioManager.whoosh();
+    const { w, h } = sizeRef.current;
+    const step = (now: number) => {
+      const t = Math.min(1, Math.max(0, now - start) / SWEEP_MS);
+      // 慢慢起步、慢慢停
+      const y = (t * t * (3 - 2 * t)) * (h + 60);
+      const ctx = ctxRef.current;
+      if (ctx) {
+        ctx.globalCompositeOperation = "destination-out";
+        ctx.fillRect(0, 0, w, y);
+      }
+      if (squeegeeRef.current) squeegeeRef.current.style.transform = `translateY(${y - 60}px)`;
+      if (t < 1) {
+        sweepRef.current = requestAnimationFrame(step);
+        return;
+      }
+      sweepRef.current = null;
+      if (squeegeeRef.current) squeegeeRef.current.style.transform = "translateY(-120px)";
+      celebrate(now);
+    };
+    sweepRef.current = requestAnimationFrame(step);
+  };
+
+  const celebrate = (now: number) => {
     setDone(true);
     audioManager.success();
+    buzz("success");
     const r = wrapperRef.current?.getBoundingClientRect();
     if (r) engineRef.current?.confetti(r.left + r.width / 2, r.top + r.height * 0.3, 36);
     timersRef.current.push(setTimeout(() => callHider(HIDERS[picRef.current]), 350));
@@ -185,47 +283,49 @@ export default function WipeGame() {
     ctx.globalCompositeOperation = "destination-out";
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    ctx.lineWidth = BRUSH * 2;
+    const { w, h, brush } = sizeRef.current;
+    ctx.lineWidth = brush * 2;
     ctx.beginPath();
     let added = 0;
     for (const s of segs) {
       ctx.moveTo(s.x0, s.y0);
       ctx.lineTo(s.x1 + 0.01, s.y1);
-      added += wipeLine(grid, s.x0, s.y0, s.x1, s.y1, BRUSH);
+      added += wipeLine(grid, s.x0, s.y0, s.x1, s.y1, brush);
     }
     ctx.stroke();
+    const tip = segs[segs.length - 1];
+    moveSponge(tip.x1, tip.y1);
     if (added === 0) return;
 
     const cover = WIPE_SCENES[sceneRef.current].cover;
     COVER_SOUND[cover]();
     if (now - lastFleckRef.current > FLECK_GAP_MS) {
       lastFleckRef.current = now;
-      const last = segs[segs.length - 1];
       const r = canvasRef.current?.getBoundingClientRect();
       const colors = COVER_FLECKS[cover];
       if (r)
         engineRef.current?.burst(
-          r.left + last.x1,
-          r.top + last.y1,
+          r.left + tip.x1,
+          r.top + tip.y1,
           colors[Math.floor(Math.random() * colors.length)],
           4
         );
     }
 
     // 臉先被擦開：動物探頭叫一聲（還沒全部擦完就有回饋）
-    const { w, h } = sizeRef.current;
     if (!peekedRef.current && regionRatio(grid, ...faceBox(w, h, 0.36)) >= PEEK_RATIO) {
       peekedRef.current = true;
       hop();
       callHider(HIDERS[picRef.current]);
     }
-    if (clearedRatio(grid) >= DONE_RATIO) celebrate(now);
+    if (clearedRatio(grid) >= DONE_RATIO) sweepAway(now);
   };
 
   const queue = (id: number, x: number, y: number) => {
     if (doneRef.current) return;
     const last = pointersRef.current.get(id) ?? { x, y };
     pointersRef.current.set(id, { x, y });
+    if (!touched) setTouched(true);
     pendingRef.current.push({ x0: last.x, y0: last.y, x1: x, y1: y });
     if (rafRef.current === null) rafRef.current = requestAnimationFrame(flush);
   };
@@ -235,13 +335,37 @@ export default function WipeGame() {
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
 
-  /** 擦乾淨之後：摸動物會跳一下、叫一聲 */
+  /** 擦乾淨之後：摸動物會叫一聲，跳一跳、轉圈圈、變大，每次不一樣 */
   const tapAnimal = (e: React.PointerEvent) => {
     e.stopPropagation();
     if (!doneRef.current) return;
-    hop();
+    animalRef.current?.animate(TRICKS[++trickRef.current % TRICKS.length], {
+      duration: 520,
+      easing: "ease-out",
+      composite: "add",
+    });
+    babySfx.boing();
     callHider(HIDERS[picRef.current]);
     engineRef.current?.sparkle(e.clientX, e.clientY, 10);
+    extendReveal(e.timeStamp);
+  };
+
+  /** 擦乾淨之後：點風景的哪裡，動物就跳過去 */
+  const tapScene = (e: React.PointerEvent) => {
+    e.stopPropagation();
+    if (!done) return;
+    const r = wrapperRef.current?.getBoundingClientRect();
+    const mover = moverRef.current;
+    if (!r || !mover) return;
+    // 留一點邊，整隻都看得到
+    const roomX = Math.max(0, r.width / 2 - mover.offsetWidth * 0.5);
+    const roomY = Math.max(0, r.height / 2 - mover.offsetHeight * 0.5);
+    const dx = Math.max(-roomX, Math.min(roomX, e.clientX - r.left - r.width / 2));
+    const dy = Math.max(-roomY, Math.min(roomY, e.clientY - r.top - r.height / 2));
+    mover.style.transform = `translate(${dx}px, ${dy}px)`;
+    hop();
+    babySfx.boing();
+    engineRef.current?.sparkle(e.clientX, e.clientY, 6);
     extendReveal(e.timeStamp);
   };
 
@@ -266,76 +390,87 @@ export default function WipeGame() {
 
   return (
     <div
-      className="fixed inset-0 flex flex-col bg-[#ECEFF1] select-none overflow-hidden"
-      style={{ touchAction: "none" }}
+      className="baby-layout select-none wipe-wall"
       onPointerDown={tapOutside}
       onContextMenu={(e) => e.preventDefault()}
     >
       <ParticleCanvas engineRef={engineRef} />
-      <h1 className="pt-6 pb-3 landscape:pt-2 landscape:pb-1 pl-20 pr-6 text-3xl landscape:text-2xl font-black text-[#29B6F6] text-center animate-bounce-in">
-        🫧 擦窗戶
-      </h1>
+      <BabyBar title="擦窗戶" />
 
-      <div
-        ref={wrapperRef}
-        className="relative flex-1 mx-3 mb-3 landscape:ml-20 landscape:mr-6 landscape:mb-2 rounded-3xl overflow-hidden shadow-inner border-8 border-white"
-        style={{ containerType: "size" }}
-      >
-        {/* 遮蓋物底下的圖 */}
-        <div className="absolute inset-0 flex items-center justify-center" style={{ background: sc.bg }}>
-          {sc.deco.map((d, i) => (
-            <span
-              key={`${sc.id}-${i}`}
-              className={`absolute ${decoPos[i]} leading-none`}
-              style={{ fontSize: "min(13cqw, 13cqh)" }}
-              onPointerDown={tapDeco}
-            >
-              {d}
-            </span>
-          ))}
-          <span
-            ref={animalRef}
-            className="relative leading-none [&>svg]:w-full [&>svg]:h-full"
-            style={{ width: "min(58cqw, 58cqh)", height: "min(58cqw, 58cqh)" }}
-            onPointerDown={tapAnimal}
+      <div className="wipe-frame">
+        <div ref={wrapperRef} className="relative w-full h-full rounded-[18px] overflow-hidden" style={{ containerType: "size" }}>
+          {/* 遮蓋物底下的圖 */}
+          <div
+            className="absolute inset-0 flex items-center justify-center"
+            style={{ background: sc.bg }}
+            onPointerDown={tapScene}
           >
+            {sc.deco.map((d, i) => (
+              <span
+                key={`${sc.id}-${i}`}
+                className={`absolute ${decoPos[i]} leading-none`}
+                style={{ fontSize: "min(17cqw, 17cqh)" }}
+                onPointerDown={tapDeco}
+              >
+                {d}
+              </span>
+            ))}
             <span
-              key={`${pic}-${done}`}
-              className={`absolute inset-0 [&>svg]:w-full [&>svg]:h-full ${done ? "animate-bounce-in" : ""}`}
+              ref={moverRef}
+              className="relative transition-transform duration-500 ease-out"
+              style={{ width: "min(66cqw, 66cqh)", height: "min(66cqw, 66cqh)" }}
+              onPointerDown={tapAnimal}
             >
-              <HiderArt hider={animal} size={190} />
+              <span ref={animalRef} className="absolute inset-0">
+                <span
+                  key={`${pic}-${done}`}
+                  className={`absolute inset-0 [&>svg]:w-full [&>svg]:h-full ${done ? "animate-bounce-in" : ""}`}
+                >
+                  <HiderArt hider={animal} size={190} />
+                </span>
+              </span>
             </span>
-          </span>
-          {done && (
-            <span className="absolute top-[10%] px-5 py-1 rounded-full bg-white/90 text-3xl font-black text-[#FF7043] shadow animate-bounce-in pointer-events-none">
-              {animal.label}！🎉
-            </span>
-          )}
-        </div>
+            {done && (
+              <span className="absolute top-[4%] px-6 py-1 rounded-full bg-white text-3xl font-black text-ink shadow-lg animate-bounce-in pointer-events-none">
+                {animal.label}！
+              </span>
+            )}
+          </div>
 
-        {/* 遮蓋物 */}
-        <canvas
-          ref={canvasRef}
-          className="absolute inset-0 w-full h-full"
-          style={{
-            opacity: done ? 0 : 1,
-            transition: `opacity ${FOG_FADE_MS}ms ease`,
-            pointerEvents: done ? "none" : "auto",
-          }}
-          onPointerDown={(e) => {
-            e.stopPropagation();
-            e.currentTarget.setPointerCapture(e.pointerId);
-            const p = pos(e);
-            queue(e.pointerId, p.x, p.y);
-          }}
-          onPointerMove={(e) => {
-            if (!pointersRef.current.has(e.pointerId)) return;
-            const p = pos(e);
-            queue(e.pointerId, p.x, p.y);
-          }}
-          onPointerUp={(e) => pointersRef.current.delete(e.pointerId)}
-          onPointerCancel={(e) => pointersRef.current.delete(e.pointerId)}
-        />
+          {/* 遮蓋物 */}
+          <canvas
+            ref={canvasRef}
+            className="absolute inset-0 w-full h-full"
+            style={{
+              opacity: done ? 0 : 1,
+              // 已經刮乾淨了，直接拿掉；下一張才慢慢起霧蓋上來
+              transition: done ? "none" : `opacity ${FOG_FADE_MS}ms ease`,
+              pointerEvents: done ? "none" : "auto",
+            }}
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              e.currentTarget.setPointerCapture(e.pointerId);
+              const p = pos(e);
+              queue(e.pointerId, p.x, p.y);
+            }}
+            onPointerMove={(e) => {
+              if (!pointersRef.current.has(e.pointerId)) return;
+              const p = pos(e);
+              queue(e.pointerId, p.x, p.y);
+            }}
+            onPointerUp={(e) => pointersRef.current.delete(e.pointerId)}
+            onPointerCancel={(e) => pointersRef.current.delete(e.pointerId)}
+          />
+
+          <div
+            ref={spongeRef}
+            className="absolute left-0 top-0 pointer-events-none transition-opacity duration-300"
+            style={{ opacity: done ? 0 : 1 }}
+          >
+            <Sponge className={`w-full h-full ${touched ? "" : "wipe-nudge"}`} />
+          </div>
+          <div ref={squeegeeRef} className="wipe-squeegee" aria-hidden />
+        </div>
       </div>
     </div>
   );

@@ -9,7 +9,6 @@ export type Difficulty = "easy" | "normal" | "hard";
 
 export interface DifficultyConfig {
   label: string;
-  emoji: string;
   /** 選歌畫面上給大人看的一句說明 */
   hint: string;
   /** 速度倍率：< 1 變慢 */
@@ -33,7 +32,6 @@ export interface DifficultyConfig {
 export const DIFFICULTIES: Record<Difficulty, DifficultyConfig> = {
   easy: {
     label: "慢慢",
-    emoji: "🐢",
     hint: "星星掉到線上時，點下面的樂器！長長的星星要按住喔",
     tempoScale: 0.8,
     approachTime: 2.2,
@@ -46,8 +44,7 @@ export const DIFFICULTIES: Record<Difficulty, DifficultyConfig> = {
   },
   normal: {
     label: "快快",
-    emoji: "🐰",
-    hint: "原本的速度，連短短的音也要點到",
+    hint: "跟平常唱歌一樣快，短短的音也要點到",
     tempoScale: 1,
     approachTime: 1.6,
     holdMinBeats: 2,
@@ -59,7 +56,6 @@ export const DIFFICULTIES: Record<Difficulty, DifficultyConfig> = {
   },
   hard: {
     label: "合奏",
-    emoji: "🦁",
     hint: "連在一起的兩顆星星要一起按；按住長星星時，另一隻手繼續點",
     tempoScale: 1.1,
     approachTime: 1.4,

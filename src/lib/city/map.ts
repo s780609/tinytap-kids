@@ -240,6 +240,14 @@ export function isLampTile(tx: number, ty: number): boolean {
   return (edgeX && (ly === 4 || ly === 9)) || (edgeY && (lx === 4 || lx === 9));
 }
 
+/** 路燈的燈臂往哪邊伸：靠近的那條馬路 */
+export function lampFacing(tx: number, ty: number): [number, number] {
+  const lx = tx % BLOCK;
+  const ly = ty % BLOCK;
+  if (ly === 4 || ly === 9) return [lx === 2 ? -1 : 1, 0];
+  return [0, ly === 2 ? -1 : 1];
+}
+
 function setTile(tiles: Uint8Array, x: number, y: number, t: T) {
   tiles[y * MAP_N + x] = t;
 }

@@ -1,8 +1,12 @@
 "use client";
 
+import { Icon } from "@/components/ui/icons";
+import { toneVars } from "@/components/ui/tones";
 import { getCatchType, type CatchKind } from "@/lib/fishing/fishingLogic";
-import { sizeClass, sizeText, sizeWord } from "@/lib/fishing/fishSize";
+import { SIZE_RANGE, sizeClass, sizeText, sizeWord } from "@/lib/fishing/fishSize";
+import type { PondLayout } from "@/lib/fishing/layout";
 import { CatchIcon } from "./CatchIcon";
+import { FishIcon } from "./fishIcons";
 
 /** 釣上來、等小朋友決定要不要留下的那隻 */
 export interface Choice {
@@ -15,90 +19,69 @@ export interface Choice {
 
 interface ChoicePanelProps {
   choice: Choice;
-  /** 面板的水平中心與離畫面底部的距離（px） */
-  centerX: number;
-  bottom: number;
-  /** 手機橫放時畫面很矮：按鈕做扁一點，不要把池塘整個蓋住 */
-  compact: boolean;
+  layout: PondLayout;
   /** 沒選的話幾毫秒後自動收下（倒數條的長度） */
   autoMs: number;
   onDecide: (action: "keep" | "throw" | "open") => void;
 }
 
+/** 量魚的尺：魚躺在尺上，尺的長度是這種魚最大能長到多大，一看就知道這隻算大還是小 */
+function Ruler({ kind, cm }: { kind: CatchKind; cm: number }) {
+  const max = SIZE_RANGE[kind]?.[1] ?? cm;
+  const share = Math.min(1, cm / max);
+  return (
+    <div className="fishing-ruler" aria-hidden>
+      <span className="fishing-ruler-fill" style={{ width: `${share * 100}%` }} />
+      <CatchIcon kind={kind} size={26} className="absolute top-1/2" style={{ left: `calc(${share * 100}% - 24px)`, transform: "translateY(-50%) scaleX(-1)" }} />
+    </div>
+  );
+}
+
 /** 釣上來了：量一量有多大，選收下或丟回去（寶箱是打開） */
-export default function ChoicePanel({ choice, centerX, bottom, compact, autoMs, onDecide }: ChoicePanelProps) {
+export default function ChoicePanel({ choice, layout, autoMs, onDecide }: ChoicePanelProps) {
   const type = getCatchType(choice.kind);
   const isChest = choice.kind === "treasure";
-  const cls = sizeClass(choice.kind, choice.cm);
-  const word = sizeWord(cls);
-  const tall = compact ? "h-12" : "h-16";
-  const countdown = (
-    <span
-      className="absolute left-0 bottom-0 h-1.5 w-full bg-white/70 origin-left animate-auto-keep"
-      style={{ animationDuration: `${autoMs}ms` }}
-    />
-  );
+  const word = sizeWord(sizeClass(choice.kind, choice.cm)).replace("的", "");
+  const countdown = <span className="fishing-countdown" style={{ animationDuration: `${autoMs}ms` }} />;
 
   return (
     <div
-      className="fixed z-30 pointer-events-none"
-      style={{ left: centerX, bottom, transform: "translateX(-50%)" }}
+      className="absolute z-30"
+      style={{ left: layout.choice.x, bottom: layout.choice.bottom, transform: "translateX(-50%)" }}
     >
-      <div
-        className={`pointer-events-auto bg-white/90 backdrop-blur rounded-3xl shadow-xl px-4 flex flex-col items-center animate-bounce-in w-max max-w-[92vw] ${
-          compact ? "py-2" : "py-3"
-        }`}
-      >
-        <div className={`text-base font-black text-[#0288D1] whitespace-nowrap ${compact ? "mb-1" : "mb-1.5"}`}>
-          <CatchIcon kind={choice.kind} size={30} className="align-middle mr-1" />
-          {isChest ? "撿到寶箱！裡面有什麼呢？" : `要留下${type.label}嗎？`}
+      <div className="fishing-choice animate-bounce-in">
+        <div className="flex items-center justify-center gap-2 whitespace-nowrap">
+          {choice.isRecord && (
+            <span className="fishing-record">
+              <Icon name="trophy" size={18} />
+              新紀錄
+            </span>
+          )}
+          <span className="text-xl font-black">{isChest ? "撿到寶箱了！" : `${word}${type.label}`}</span>
+          {choice.cm !== undefined && <span className="text-base font-black text-ink/65">{sizeText(choice.cm)}</span>}
         </div>
-        {choice.cm !== undefined && (
-          <div className={`flex items-center gap-1.5 text-sm font-black whitespace-nowrap ${compact ? "mb-1.5" : "mb-2"}`}>
-            <span className="rounded-full bg-[#E1F5FE] text-[#0277BD] px-2.5 py-0.5">📏 {sizeText(choice.cm)}</span>
-            {word && (
-              <span
-                className={`rounded-full px-2.5 py-0.5 ${
-                  cls === "small" ? "bg-[#F1F8E9] text-[#558B2F]" : "bg-[#FFF3E0] text-[#EF6C00]"
-                }`}
-              >
-                {cls === "giant" ? "👑 " : ""}
-                {word.replace("的", "")}！
-              </span>
-            )}
-            {choice.isRecord && (
-              <span className="rounded-full bg-[#FFF8E1] text-[#F9A825] px-2.5 py-0.5 animate-bounce-in">🏆 新紀錄</span>
-            )}
-          </div>
-        )}
-        {isChest ? (
-          <button
-            type="button"
-            onClick={() => onDecide("open")}
-            className={`relative overflow-hidden w-56 ${tall} rounded-2xl bg-[#FFB300] text-white font-black text-xl shadow active:scale-95 transition-transform select-none`}
-          >
-            🔓 打開寶箱
-            {countdown}
-          </button>
-        ) : (
-          <div className="flex gap-3">
-            <button
-              type="button"
-              onClick={() => onDecide("keep")}
-              className={`relative overflow-hidden w-28 ${tall} rounded-2xl bg-[#81C784] text-white font-black text-lg shadow active:scale-95 transition-transform select-none`}
-            >
-              🪣 收下
+        {choice.cm !== undefined && <Ruler kind={choice.kind} cm={choice.cm} />}
+        <div className="flex gap-3 justify-center">
+          {isChest ? (
+            <button type="button" onClick={() => onDecide("open")} className="toy fishing-decide !w-60" style={toneVars("yellow")}>
+              <FishIcon id="chest" size={36} />
+              打開寶箱
               {countdown}
             </button>
-            <button
-              type="button"
-              onClick={() => onDecide("throw")}
-              className={`w-28 ${tall} rounded-2xl bg-[#4FC3F7] text-white font-black text-lg shadow active:scale-95 transition-transform select-none`}
-            >
-              🌊 丟回去
-            </button>
-          </div>
-        )}
+          ) : (
+            <>
+              <button type="button" onClick={() => onDecide("throw")} className="toy fishing-decide" style={toneVars("blue")}>
+                <FishIcon id="wave" size={26} />
+                放回去
+              </button>
+              <button type="button" onClick={() => onDecide("keep")} className="toy fishing-decide" style={toneVars("green")}>
+                <FishIcon id="bucket" size={32} />
+                收下
+                {countdown}
+              </button>
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

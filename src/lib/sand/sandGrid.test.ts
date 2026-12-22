@@ -14,6 +14,7 @@ import {
   countWet,
   createSandGrid,
   displace,
+  dyeOf,
   fillPacked,
   isWet,
   kindOf,
@@ -24,6 +25,8 @@ import {
   pourGrid,
   pourWater,
   regionIsEmpty,
+  resizeGrid,
+  resizeRow,
   stampWall,
   stepGrid,
   stepRegion,
@@ -458,4 +461,42 @@ test("displace 貼著邊緣往下壓時，不會把沙擠成邊緣的一根細�
   displace(h, 28, 0, 37, 29, all, 1, seeded());
   assert.ok(countKind(h, LOOSE, 38, 39) > 20, "往右推時沙堆在邊緣");
   assert.equal(countKind(h, LOOSE, 0, 27), 280);
+});
+
+test("染色沙：倒出來有顏色，被模具壓過、滑落之後顏色都還在", () => {
+  const g = emptyGrid(20, 20);
+  assert.ok(pourGrid(g, 10, 10, 6, 6, () => 0.5, undefined, 2) > 0);
+  const dyes = () => [...g.cells].filter((v) => v !== 0).map(dyeOf);
+  assert.ok(dyes().every((d) => d === 2));
+  for (let k = 0; k < 40; k++) stepGrid(g, () => 0.3);
+  for (let c = 0; c < 20; c++) packBelow(g, c, 0);
+  for (let c = 0; c < 20; c++) for (let r = 0; r < 20; r++) packBelow(g, c, r);
+  assert.ok(dyes().length > 0 && dyes().every((d) => d === 2));
+  assert.equal(kindOf(g.cells.find((v) => v !== 0) as number), PACKED);
+});
+
+test("原色沙的染色是 0", () => {
+  const g = emptyGrid(10, 10);
+  pourGrid(g, 5, 2, 3, 4, () => 0.5);
+  assert.ok([...g.cells].every((v) => dyeOf(v) === 0));
+});
+
+test("轉方向時沙堆照比例縮放，還是一樣佔畫面的幾成", () => {
+  const tall = createSandGrid(110, 240, () => 0.5);
+  const wide = resizeGrid(tall, 230, 100);
+  const share = (g: SandGrid) => countSand(g) / (g.cols * g.rows);
+  assert.ok(Math.abs(share(tall) - share(wide)) < 0.03);
+  assert.equal(resizeRow(239, 240, 100), 99, "底部還是底部");
+  assert.ok(resizeRow(140, 240, 100) > 50);
+});
+
+test("畫面高度只差一點時從底部對齊，沙不會變形", () => {
+  const g = createSandGrid(60, 100, () => 0.5);
+  const h = resizeGrid(g, 60, 92);
+  for (let up = 0; up < 60; up++) {
+    for (let c = 0; c < 60; c++) {
+      assert.equal(h.cells[(91 - up) * 60 + c], g.cells[(99 - up) * 60 + c]);
+    }
+  }
+  assert.equal(resizeRow(50, 100, 92), 42);
 });

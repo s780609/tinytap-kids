@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { audioManager } from "@/lib/audio/AudioManager";
 import { useSettings } from "@/lib/settings/SettingsContext";
 import { ParticleEngine } from "@/lib/particles/ParticleEngine";
@@ -20,32 +20,15 @@ import {
   randomTurns,
   shuffledOrder,
   type Edges,
-  type Rect,
 } from "@/lib/dino/puzzle";
+import { DRAG_HINT_MS, HINT_SHOW_MS, IDLE_HINT_MS, MISS_HINT, hintPiece, nearestPiece, onBoard } from "@/lib/dino/assist";
 import { parseLevel, parsePuzzleProgress, puzzleKey, recordPuzzle, type PuzzleProgress } from "@/lib/dino/progress";
-
-/** 拼圖主題：恐龍、魚……換圖、名字、顏色與拼完的聲音，玩法共用 */
-export interface PuzzleTheme {
-  /** 存紀錄用的代號，例如 "dino" */
-  id: string;
-  title: string;
-  items: { id: string; name: string; color: string }[];
-  /** 整張圖或其中一塊（view 是要裁出來的範圍，座標同 0~ART_SIZE 的原圖） */
-  Art: (props: { id: string; view?: Rect; className?: string; style?: React.CSSProperties }) => React.JSX.Element;
-  /** 背景、標題與按鈕的主色、淺色按鈕上的字 */
-  bg: string;
-  accent: string;
-  accentText: string;
-  /** 難度按鈕的小圖示（4 / 6 / 8 / 12 / 16 片），不給就用 LEVELS 的 */
-  levelIcons?: string[];
-  /** 回選單與下一張的按鈕，例如「🦕 換一隻」「下一隻 ➡️」 */
-  switchLabel: string;
-  nextLabel: string;
-  /** 要先載入的音檔 */
-  preload?: string[];
-  /** 拼完後（彩帶之後）的音效，例如恐龍吼一聲 */
-  cheer: () => void;
-}
+import { buzz } from "@/lib/utils/haptics";
+import { RoundButton, ToyButton } from "@/components/ui/kit";
+import { TONES, toneVars } from "@/components/ui/tones";
+import PuzzleMenu from "@/components/toddler/puzzle/PuzzleMenu";
+import PuzzlePiece from "@/components/toddler/puzzle/PuzzlePiece";
+import type { PuzzleTheme } from "@/components/toddler/puzzle/theme";
 
 /** 記住上次選的片數、轉轉模式，以及每張圖拼完過最多幾片 */
 const LEVEL_KEY = "tinytap-puzzle-level";
@@ -55,6 +38,12 @@ const PROGRESS_KEY = "tinytap-puzzle-progress";
 const TAP_SLOP = 10;
 /** 碎片很小時，放到離正確位置這麼近（px）也算放對 */
 const MIN_SNAP_PX = 28;
+/** 按在碎片旁邊這麼近（px）也算拿到 */
+const GRAB_REACH = 12;
+/** 拼板、碎片之間的間距（px） */
+const GAP = 8;
+/** 「看圖」點一下就放開時，至少讓圖停這麼久（ms） */
+const PEEK_MIN_MS = 1200;
 /** 轉轉模式的提示停留多久 */
 const HINT_MS = 2600;
 
@@ -79,116 +68,6 @@ interface Drag {
   sy: number;
   moved: boolean;
 }
-
-/** 碎片上的圖：只在換圖或換大小時重畫，拖曳時不用每一格都重建整張 SVG */
-const PieceArt = memo(function PieceArt({
-  Art,
-  id,
-  vx,
-  vy,
-  vw,
-  vh,
-}: {
-  Art: PuzzleTheme["Art"];
-  id: string;
-  vx: number;
-  vy: number;
-  vw: number;
-  vh: number;
-}) {
-  return <Art id={id} view={{ x: vx, y: vy, w: vw, h: vh }} className="w-full h-full" />;
-});
-
-interface PieceProps {
-  piece: number;
-  Art: PuzzleTheme["Art"];
-  itemId: string;
-  /** 碎片本體（不含榫頭）左上角的位置 */
-  x: number;
-  y: number;
-  state: "tray" | "drag" | "placed";
-  cellW: number;
-  cellH: number;
-  /** 榫頭凸出去的空間 */
-  M: number;
-  trayScale: number;
-  /** 累計轉了幾個 90 度 */
-  turn: number;
-  /** 這一片的外形 */
-  shape: string;
-  /** 在原圖上要裁出來的範圍 */
-  view: Rect;
-  /** 每次放錯方向加一，讓碎片抖一下 */
-  wobble: number;
-}
-
-/** 一片拼圖：只有自己的位置、狀態或方向變了才重畫 */
-const Piece = memo(function Piece({
-  piece,
-  Art,
-  itemId,
-  x,
-  y,
-  state,
-  cellW,
-  cellH,
-  M,
-  trayScale,
-  turn,
-  shape,
-  view,
-  wobble,
-}: PieceProps) {
-  const isDrag = state === "drag";
-  const isPlaced = state === "placed";
-  return (
-    <div
-      className="absolute pointer-events-none"
-      style={{
-        left: x - M,
-        top: y - M,
-        width: cellW + 2 * M,
-        height: cellH + 2 * M,
-        zIndex: isDrag ? 30 : isPlaced ? 5 : 10,
-        filter: isPlaced ? "none" : "drop-shadow(0 5px 6px rgba(0,0,0,0.3))",
-        // 縮放以碎片本體的左上角為準，托盤上的位置才對得上
-        transformOrigin: `${M}px ${M}px`,
-        transform: isDrag ? "scale(1.06)" : state === "tray" ? `scale(${trayScale})` : "none",
-        transition: isDrag ? "transform 0.15s" : "left 0.25s ease, top 0.25s ease, transform 0.15s",
-      }}
-    >
-      {/* key 換了就重播抖一下的動畫 */}
-      <div key={wobble} className={`w-full h-full ${wobble > 0 ? "animate-wobble" : ""}`}>
-        <div
-          className="relative w-full h-full"
-          style={{
-            // 轉轉模式：繞碎片本體的中心轉
-            transformOrigin: `${M + cellW / 2}px ${M + cellH / 2}px`,
-            transform: `rotate(${turn * 90}deg)`,
-            transition: "transform 0.25s cubic-bezier(0.3, 1.4, 0.6, 1)",
-          }}
-        >
-          <div
-            data-piece={piece}
-            className="w-full h-full"
-            style={{
-              clipPath: `path('${shape}')`,
-              cursor: isPlaced ? "default" : "grab",
-              pointerEvents: isPlaced ? "none" : "auto",
-            }}
-          >
-            <PieceArt Art={Art} id={itemId} vx={view.x} vy={view.y} vw={view.w} vh={view.h} />
-          </div>
-          {!isPlaced && (
-            <svg className="absolute inset-0 w-full h-full overflow-visible">
-              <path d={shape} fill="none" stroke="white" strokeWidth={3} strokeLinejoin="round" />
-            </svg>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-});
 
 /** 好幾種主題（恐龍、魚…）放在同一個拼圖遊戲裡，選單上方切換 */
 export default function PuzzleGame({ themes }: { themes: PuzzleTheme[] }) {
@@ -220,6 +99,13 @@ export default function PuzzleGame({ themes }: { themes: PuzzleTheme[] }) {
   /** 轉轉模式的提示（key 用來重播動畫） */
   const [hint, setHint] = useState<number | null>(null);
   const hintSeqRef = useRef(0);
+  /** 每片放錯位置幾次；太多次的下次一拿起來就提示 */
+  const [misses, setMisses] = useState<number[]>([]);
+  /** 正在提示哪一片的位置；idle 是太久沒動的提示，碎片也會晃一下 */
+  const [guide, setGuide] = useState<{ piece: number; idle: boolean } | null>(null);
+  /** 按著「看圖」：整張圖蓋在拼板上 */
+  const [peek, setPeek] = useState(false);
+  const peekRef = useRef<{ at: number; timer: ReturnType<typeof setTimeout> | null }>({ at: 0, timer: null });
   const [done, setDone] = useState(false);
   /** 每張圖拼完過最多幾片、有沒有用轉轉模式拼完 */
   const [progress, setProgress] = useState<PuzzleProgress>({});
@@ -235,7 +121,11 @@ export default function PuzzleGame({ themes }: { themes: PuzzleTheme[] }) {
   useEffect(() => {
     theme.preload?.forEach((f) => audioManager.preload(f));
     const timers = timersRef;
-    return () => timers.current.forEach(clearTimeout);
+    const peeking = peekRef.current;
+    return () => {
+      timers.current.forEach(clearTimeout);
+      if (peeking.timer) clearTimeout(peeking.timer);
+    };
   }, [theme]);
 
   // 讀上次選的片數、轉轉模式與紀錄（讀不到就用預設）
@@ -265,7 +155,7 @@ export default function PuzzleGame({ themes }: { themes: PuzzleTheme[] }) {
 
   const { cols, rows } = LEVELS[level];
   const n = cols * rows;
-  const L = useMemo(() => layoutPuzzle(area.w, area.h, cols, rows, 12, true, roundSpin), [area.w, area.h, cols, rows, roundSpin]);
+  const L = useMemo(() => layoutPuzzle(area.w, area.h, cols, rows, GAP, true, roundSpin), [area.w, area.h, cols, rows, roundSpin]);
   /** 榫頭大小與凸出距離（px），每片的方塊要往外多留 M */
   const tab = TAB * Math.min(L.cellW, L.cellH);
   const M = L.margin;
@@ -293,6 +183,50 @@ export default function PuzzleGame({ themes }: { themes: PuzzleTheme[] }) {
     return out;
   }, [order, L]);
 
+  // 太久沒動作：挑一片晃一下，把它的位置亮起來；一直沒動就隔一陣子再提示一次
+  const holding = drag?.piece ?? null;
+  const idle = playing && !done && holding === null && !guide;
+  useEffect(() => {
+    if (!idle) return;
+    const id = setTimeout(() => {
+      const piece = hintPiece(order, placed, misses);
+      if (piece !== null) setGuide({ piece, idle: true });
+    }, IDLE_HINT_MS);
+    return () => clearTimeout(id);
+  }, [idle, order, placed, misses]);
+  useEffect(() => {
+    if (!guide?.idle) return;
+    const id = setTimeout(() => setGuide(null), HINT_SHOW_MS);
+    return () => clearTimeout(id);
+  }, [guide]);
+
+  // 拿在手上找不到位置：亮起來。之前放錯過好幾次的，一拿起來就亮
+  const stuck = holding !== null && (misses[holding] ?? 0) >= MISS_HINT;
+  useEffect(() => {
+    if (holding === null) return;
+    const id = setTimeout(() => setGuide({ piece: holding, idle: false }), stuck ? 0 : DRAG_HINT_MS);
+    return () => clearTimeout(id);
+  }, [holding, stuck]);
+
+  const startPeek = () => {
+    if (peekRef.current.timer) clearTimeout(peekRef.current.timer);
+    peekRef.current = { at: performance.now(), timer: null };
+    audioManager.pop();
+    setPeek(true);
+  };
+  /** 小朋友常常只是點一下：至少讓圖停一會兒，看得清楚 */
+  const endPeek = useCallback(() => {
+    const p = peekRef.current;
+    if (p.timer) return;
+    p.timer = setTimeout(
+      () => {
+        p.timer = null;
+        setPeek(false);
+      },
+      Math.max(0, PEEK_MIN_MS - (performance.now() - p.at))
+    );
+  }, []);
+
   const showHint = () => {
     const key = ++hintSeqRef.current;
     setHint(key);
@@ -311,6 +245,9 @@ export default function PuzzleGame({ themes }: { themes: PuzzleTheme[] }) {
     setPlaced(Array(n).fill(false));
     setTurns(spin ? randomTurns(n) : Array(n).fill(0));
     setWobbles(Array(n).fill(0));
+    setMisses(Array(n).fill(0));
+    setGuide(null);
+    setPeek(false);
     setDrag(null);
     setNearSlot(false);
     setHint(null);
@@ -321,7 +258,10 @@ export default function PuzzleGame({ themes }: { themes: PuzzleTheme[] }) {
   const backToPicker = () => {
     timersRef.current.forEach(clearTimeout);
     timersRef.current = [];
+    audioManager.pop();
     setItem(null);
+    setGuide(null);
+    setPeek(false);
     setDrag(null);
     setNearSlot(false);
     setHint(null);
@@ -334,10 +274,10 @@ export default function PuzzleGame({ themes }: { themes: PuzzleTheme[] }) {
     save(LEVEL_KEY, String(i));
   };
 
-  const toggleSpin = () => {
+  const chooseSpin = (on: boolean) => {
     audioManager.pop();
-    setSpin(!spin);
-    save(SPIN_KEY, spin ? "0" : "1");
+    setSpin(on);
+    save(SPIN_KEY, on ? "1" : "0");
   };
 
   const celebrate = (i: number) => {
@@ -354,6 +294,7 @@ export default function PuzzleGame({ themes }: { themes: PuzzleTheme[] }) {
         setDone(true);
         setHint(null);
         audioManager.success();
+        buzz("success");
         const r = areaRef.current?.getBoundingClientRect();
         if (r) {
           const cx = r.left + L.board.x + L.board.size / 2;
@@ -379,13 +320,18 @@ export default function PuzzleGame({ themes }: { themes: PuzzleTheme[] }) {
 
   // 碎片的按下、拖、放都由拼圖區統一處理（碎片本身不用各自綁事件，重畫時比較省）
   const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (drag || done) return;
+    const p = toLocal(e);
+    // 碎片縮小後不好按準：按在旁邊一點點也算拿到最近的那片
     const el = (e.target as HTMLElement).closest<HTMLElement>("[data-piece]");
-    if (!el || drag || done) return;
-    const piece = Number(el.dataset.piece);
+    const piece = el
+      ? Number(el.dataset.piece)
+      : nearestPiece(p.x, p.y, trayPos, placed, L.cellW * L.trayScale, L.cellH * L.trayScale, GRAB_REACH);
+    if (piece === null) return;
     const from = trayPos[piece];
     if (placed[piece] || !from) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    const p = toLocal(e);
+    setGuide(null);
     // 托盤上的碎片是縮小的，拿起來變回原大時，手指仍按在碎片上同一個位置
     const dx = (p.x - from.x) / L.trayScale;
     const dy = (p.y - from.y) / L.trayScale;
@@ -408,6 +354,7 @@ export default function PuzzleGame({ themes }: { themes: PuzzleTheme[] }) {
     const piece = drag.piece;
     setDrag(null);
     setNearSlot(false);
+    setGuide(null);
 
     // 轉轉模式下點一下（沒拖）：順時針轉 90 度
     if (!drag.moved) {
@@ -419,7 +366,12 @@ export default function PuzzleGame({ themes }: { themes: PuzzleTheme[] }) {
     }
 
     // 放錯就自己滑回托盤，不扣分也不發出錯誤聲
-    if (!isNear(drag, 0.5)) return;
+    if (!isNear(drag, 0.5)) {
+      if (onBoard(drag.x + L.cellW / 2, drag.y + L.cellH / 2, L.board)) {
+        setMisses((m) => m.map((v, i) => (i === piece ? v + 1 : v)));
+      }
+      return;
+    }
     if (!isUpright(turns[piece])) {
       // 位置對了但還歪歪的：抖一下，提醒點一下可以轉
       setWobbles((w) => w.map((v, i) => (i === piece ? v + 1 : v)));
@@ -430,7 +382,7 @@ export default function PuzzleGame({ themes }: { themes: PuzzleTheme[] }) {
     const next = placed.map((v, i) => v || i === piece);
     setPlaced(next);
     audioManager.ding();
-    if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate(12);
+    buzz();
     const s = L.slot(piece);
     const r = areaRef.current?.getBoundingClientRect();
     if (r) {
@@ -442,109 +394,50 @@ export default function PuzzleGame({ themes }: { themes: PuzzleTheme[] }) {
   const onCancel = () => {
     setDrag(null);
     setNearSlot(false);
+    setGuide(null);
   };
 
+  const accent = TONES[theme.tone].edge;
+  const guidePiece = guide?.piece ?? null;
   /** 拼板上還沒拼的碎片虛線輪廓；拖著的碎片靠近時它的那一格亮起來 */
   const outlines = useMemo(() => {
     if (shapes.length !== n || placed.length !== n) return null;
     return Array.from({ length: n }, (_, i) => {
       if (placed[i]) return null;
       const r = pieceRect(i, cols, rows);
-      const glow = nearSlot && drag?.piece === i;
+      const glow = nearSlot && holding === i;
+      const hinted = guidePiece === i;
       return (
         <path
           key={i}
+          className={hinted && !glow ? "puzzle-guide" : undefined}
           d={piecePath(r.x * k, r.y * k, L.cellW, L.cellH, edges[i], tab)}
-          fill={glow ? "rgba(255,255,255,0.55)" : "none"}
-          stroke={glow ? theme.accent : "#9E9E9E"}
-          strokeWidth={glow ? 4 : 2}
-          strokeDasharray={glow ? undefined : "8 6"}
+          fill={glow ? "rgb(255 255 255 / 0.6)" : hinted ? TONES.yellow.face : "none"}
+          stroke={glow ? accent : hinted ? TONES.orange.face : "rgb(36 48 94 / 0.4)"}
+          strokeWidth={glow || hinted ? 5 : 2}
+          strokeDasharray={glow || hinted ? undefined : "8 6"}
         />
       );
     });
-  }, [shapes.length, n, placed, cols, rows, nearSlot, drag?.piece, k, L.cellW, L.cellH, edges, tab, theme.accent]);
+  }, [shapes.length, n, placed, cols, rows, nearSlot, holding, guidePiece, k, L.cellW, L.cellH, edges, tab, accent]);
 
   // ---------- 選一張圖 ----------
   if (!playing) {
     return (
-      <div className="flex flex-col items-center h-dvh overflow-y-auto p-6 pt-20 pb-10 gap-3 select-none">
-        <h1 className="text-3xl md:text-4xl font-black animate-bounce-in" style={{ color: theme.accent }}>
-          {themes.length > 1 ? "🧩 拼圖" : theme.title}
-        </h1>
-
-        {themes.length > 1 && (
-          <div className="flex flex-wrap justify-center gap-2 rounded-full bg-white/70 p-1.5 shadow">
-            {themes.map((t, i) => (
-              <button
-                key={t.title}
-                type="button"
-                aria-pressed={i === themeIdx}
-                onClick={() => {
-                  audioManager.pop();
-                  setThemeIdx(i);
-                }}
-                className="px-5 py-2 rounded-full text-lg font-black active:scale-95 transition"
-                style={i === themeIdx ? { backgroundColor: t.accent, color: "white" } : { color: t.accentText }}
-              >
-                {t.title}
-              </button>
-            ))}
-          </div>
-        )}
-
-        <div className="flex flex-wrap justify-center gap-2 max-w-xl">
-          {LEVELS.map((lv, i) => (
-            <button
-              key={lv.label}
-              type="button"
-              aria-pressed={level === i}
-              onClick={() => chooseLevel(i)}
-              className="px-3.5 py-2 rounded-full text-lg font-bold shadow active:scale-95 transition"
-              style={level === i ? { backgroundColor: theme.accent, color: "white" } : { backgroundColor: "white", color: theme.accentText }}
-            >
-              {theme.levelIcons ? `${theme.levelIcons[i]} ${lv.cols * lv.rows} 片` : lv.label}
-            </button>
-          ))}
-        </div>
-
-        <button
-          type="button"
-          aria-pressed={spin}
-          onClick={toggleSpin}
-          className="flex items-center gap-2 px-4 py-2 rounded-full text-base font-black shadow active:scale-95 transition"
-          style={spin ? { backgroundColor: theme.accent, color: "white" } : { backgroundColor: "rgba(255,255,255,0.8)", color: theme.accentText }}
-        >
-          <span className="text-xl" style={{ display: "inline-block", transform: spin ? "rotate(90deg)" : "none", transition: "transform 0.3s" }}>
-            🔄
-          </span>
-          轉轉模式：{spin ? "開" : "關"}
-        </button>
-
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-4 w-full max-w-2xl mt-1">
-          {theme.items.map((d, i) => {
-            const rec = progress[puzzleKey(theme.id, d.id)];
-            return (
-              <button
-                key={d.id}
-                type="button"
-                onClick={() => start(i)}
-                className="relative flex flex-col items-center rounded-3xl p-2 pb-3 shadow-lg active:scale-95 transition-transform"
-                style={{ backgroundColor: d.color }}
-              >
-                <theme.Art id={d.id} className="w-full aspect-square rounded-2xl" />
-                <span className="mt-2 text-2xl font-black text-white">{d.name}</span>
-                {rec && (
-                  <span className="absolute top-1 right-1 flex items-center gap-0.5 rounded-full bg-white/90 pl-1 pr-2 py-0.5 text-sm font-black shadow animate-bounce-in" style={{ color: d.color }}>
-                    <span className="text-xl leading-none">⭐</span>
-                    {rec.pieces} 片
-                    {rec.spin && <span className="leading-none">🔄</span>}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <PuzzleMenu
+        themes={themes}
+        themeIdx={themeIdx}
+        level={level}
+        spin={spin}
+        progress={progress}
+        onTheme={(i) => {
+          audioManager.pop();
+          setThemeIdx(i);
+        }}
+        onLevel={chooseLevel}
+        onSpin={chooseSpin}
+        onStart={start}
+      />
     );
   }
 
@@ -552,41 +445,52 @@ export default function PuzzleGame({ themes }: { themes: PuzzleTheme[] }) {
   const d = theme.items[item];
   const ready = L.board.size > 0 && shapes.length === n && placed.length === n;
   // 拼完後按鈕放在原本的托盤區，不會蓋到圖
-  const trayLeft = Math.min(...L.tray.map((p) => p.x));
-  const trayTop = Math.min(...L.tray.map((p) => p.y));
+  const trayLeft = Math.min(...L.tray.map((p) => p.x)) - M;
+  const trayTop = Math.min(...L.tray.map((p) => p.y)) - M;
   const trayBox = {
     left: trayLeft,
     top: trayTop,
-    width: Math.max(...L.tray.map((p) => p.x)) + L.cellW * L.trayScale - trayLeft,
-    height: Math.max(...L.tray.map((p) => p.y)) + L.cellH * L.trayScale - trayTop,
+    width: Math.max(...L.tray.map((p) => p.x)) + L.cellW * L.trayScale + M - trayLeft,
+    height: Math.max(...L.tray.map((p) => p.y)) + L.cellH * L.trayScale + M - trayTop,
   };
+  const boardBox = { left: L.board.x, top: L.board.y, width: L.board.size, height: L.board.size };
 
   return (
     <div
-      className="fixed inset-0 flex flex-col select-none overflow-hidden"
-      style={{ touchAction: "none", backgroundColor: theme.bg }}
+      className={`play-frame puzzle-play scene-${theme.scene} select-none`}
       onContextMenu={(e) => e.preventDefault()}
     >
-      <ParticleCanvas engineRef={engineRef} />
-
-      <div className="flex items-center pt-6 pb-2 pl-20 pr-4 gap-3">
-        <h1 className="flex-1 text-2xl md:text-3xl font-black text-center" style={{ color: d.color }}>
-          {done ? `${d.name}！🎉` : `拼出${d.name}`}
-          {roundSpin && !done && <span className="ml-1 text-xl">🔄</span>}
-        </h1>
-        <button
-          type="button"
-          onClick={backToPicker}
-          className="px-4 py-2 rounded-full bg-white text-lg font-bold shadow active:scale-95"
-          style={{ color: theme.accentText }}
-        >
-          {theme.switchLabel}
-        </button>
+      <div className="play-hud">
+        <h1 className="play-hud-main text-xl leading-tight font-black">{d.name}</h1>
+        {!done && (
+          <button
+            type="button"
+            aria-label="按住看完整的圖"
+            className="toy puzzle-peek"
+            style={{ ...toneVars("white"), touchAction: "none" }}
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture(e.pointerId);
+              startPeek();
+            }}
+            onPointerUp={endPeek}
+            onPointerCancel={endPeek}
+            onClick={(e) => {
+              // 鍵盤按的（detail 是 0）沒有「放開」，看一下就收起來
+              if (e.detail !== 0) return;
+              startPeek();
+              endPeek();
+            }}
+          >
+            <theme.Art id={d.id} className="h-11 w-11 rounded-xl" />
+            <span>看圖</span>
+          </button>
+        )}
+        <RoundButton label="換一張圖" icon="grid" onClick={backToPicker} />
       </div>
 
       <div
         ref={areaRef}
-        className="relative flex-1"
+        className="relative min-h-0 min-w-0"
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
@@ -597,32 +501,14 @@ export default function PuzzleGame({ themes }: { themes: PuzzleTheme[] }) {
             {/* 拼板：淡淡的整張圖當提示，加上格線 */}
             <div
               className="absolute rounded-2xl bg-white shadow-lg"
-              style={{ left: L.board.x - 6, top: L.board.y - 6, width: L.board.size + 12, height: L.board.size + 12 }}
+              style={{ left: L.board.x - 5, top: L.board.y - 5, width: L.board.size + 10, height: L.board.size + 10 }}
             />
             {done ? (
-              <theme.Art
-                id={d.id}
-                className="absolute animate-celebrate"
-                style={{ left: L.board.x, top: L.board.y, width: L.board.size, height: L.board.size }}
-              />
+              <theme.Art id={d.id} className="absolute animate-celebrate rounded-xl" style={boardBox} />
             ) : (
               <>
-                <theme.Art
-                  id={d.id}
-                  className="absolute"
-                  style={{
-                    left: L.board.x,
-                    top: L.board.y,
-                    width: L.board.size,
-                    height: L.board.size,
-                    opacity: 0.3,
-                    filter: "saturate(0.4)",
-                  }}
-                />
-                <svg
-                  className="absolute pointer-events-none"
-                  style={{ left: L.board.x, top: L.board.y, width: L.board.size, height: L.board.size }}
-                >
+                <theme.Art id={d.id} className="absolute" style={{ ...boardBox, opacity: 0.3, filter: "saturate(0.4)" }} />
+                <svg className="absolute pointer-events-none" style={boardBox}>
                   {outlines}
                 </svg>
 
@@ -633,7 +519,7 @@ export default function PuzzleGame({ themes }: { themes: PuzzleTheme[] }) {
                   const pos = isPlaced ? L.slot(piece) : isDrag ? drag : trayPos[piece];
                   if (!pos) return null;
                   return (
-                    <Piece
+                    <PuzzlePiece
                       key={piece}
                       piece={piece}
                       Art={theme.Art}
@@ -649,50 +535,45 @@ export default function PuzzleGame({ themes }: { themes: PuzzleTheme[] }) {
                       shape={shapes[piece]}
                       view={views[piece]}
                       wobble={wobbles[piece] ?? 0}
+                      nudge={!!guide?.idle && guide.piece === piece}
                     />
                   );
                 })}
+
+                {/* 按著「看圖」：整張圖蓋上來 */}
+                {peek && (
+                  <theme.Art id={d.id} className="absolute z-20 rounded-xl animate-bounce-in pointer-events-none" style={boardBox} />
+                )}
               </>
             )}
 
             {hint !== null && !done && (
-              <div className="absolute inset-x-0 top-1 z-40 flex justify-center pointer-events-none">
+              <div className="absolute inset-x-0 top-2 z-40 flex justify-center pointer-events-none">
                 <span
                   key={hint}
-                  className="animate-bounce-in rounded-full px-4 py-2 text-lg font-black text-white shadow-lg"
-                  style={{ backgroundColor: theme.accent }}
+                  className="animate-bounce-in rounded-full px-5 py-2.5 text-lg font-black text-white shadow-lg"
+                  style={{ backgroundColor: accent }}
                 >
-                  👆 點一下碎片，把它轉正
+                  點一下碎片，把它轉正
                 </span>
               </div>
             )}
 
             {done && (
-              <div
-                className="absolute flex flex-wrap items-center justify-center content-center gap-4 animate-bounce-in"
-                style={trayBox}
-              >
-                <button
-                  type="button"
-                  onClick={() => start(item)}
-                  className="px-6 py-4 rounded-2xl text-white text-xl font-bold shadow-lg active:scale-95"
-                  style={{ backgroundColor: theme.accent }}
-                >
-                  🔁 再拼一次
-                </button>
-                <button
-                  type="button"
-                  onClick={() => start((item + 1) % theme.items.length)}
-                  className="px-6 py-4 rounded-2xl text-white text-xl font-bold shadow-lg active:scale-95"
-                  style={{ backgroundColor: theme.items[(item + 1) % theme.items.length].color }}
-                >
+              <div className="absolute flex flex-col items-center justify-center gap-3 animate-bounce-in" style={trayBox}>
+                <p className="text-4xl leading-tight font-black">{d.name}！</p>
+                <ToyButton size="lg" tone={theme.tone} icon="next" onClick={() => start((item + 1) % theme.items.length)}>
                   {theme.nextLabel}
-                </button>
+                </ToyButton>
+                <ToyButton icon="restart" onClick={() => start(item)}>
+                  再拼一次
+                </ToyButton>
               </div>
             )}
           </>
         )}
       </div>
+      <ParticleCanvas engineRef={engineRef} />
     </div>
   );
 }

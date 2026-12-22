@@ -124,6 +124,12 @@ test("nearestEgg 挑離手指最近、還沒孵出來的蛋", () => {
   assert.equal(nearestEgg([egg(false), egg(false), egg(true)], centers, 280), 1);
   assert.equal(nearestEgg([egg(false), null, egg(true)], centers, 280), 0);
   assert.equal(nearestEgg([egg(true), null, egg(true)], centers, 280), -1);
+  // 直拿時排成三角形：上面一顆、下面兩顆，高度也要算
+  const xs = [200, 100, 300];
+  const ys = [100, 400, 400];
+  const all = [egg(false), egg(false), egg(false)];
+  assert.equal(nearestEgg(all, xs, 290, ys, 120), 0);
+  assert.equal(nearestEgg(all, xs, 220, ys, 380), 2);
 });
 
 test("小動物在草地裡走來走去不會走出去，會停下來休息、會轉身", () => {

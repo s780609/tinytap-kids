@@ -16,7 +16,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dirFromPad, DirStack } from "./input.ts";
+import { dirFromPad, DirStack, followOrigin, swipeDir } from "./input.ts";
 import { consumeTicks } from "./sim.ts";
 
 const STEP = 1 / 60;
@@ -73,4 +73,26 @@ test("consumeTicks 一幀最多 5 步保留餘數", () => {
   assert.ok(Number.isFinite(d.acc) && d.acc >= 0);
 
   assert.equal(consumeTicks(0, 1, 3).steps, 3, "自訂上限");
+});
+
+test("followOrigin：手指在範圍內中心不動，滑出去就跟著走、剛好差 reach", () => {
+  assert.deepEqual(followOrigin(100, 100, 130, 100, 50), { x: 100, y: 100 });
+  const o = followOrigin(100, 100, 300, 100, 50);
+  assert.deepEqual(o, { x: 250, y: 100 });
+  const p = followOrigin(0, 0, 60, 80, 50);
+  assert.ok(near(Math.hypot(60 - p.x, 80 - p.y), 50));
+  // 滑遠之後往上一點點就能換方向，不用滑回按鈕上
+  const far = followOrigin(100, 100, 400, 100, 50);
+  const back = followOrigin(far.x, far.y, 380, 30, 50);
+  assert.equal(dirFromPad(380 - back.x, 30 - back.y, 50), 0);
+});
+
+test("swipeDir：滑夠遠才算，太斜先不急著決定", () => {
+  assert.equal(swipeDir(10, 0, 16), null);
+  assert.equal(swipeDir(20, 4, 16), 1);
+  assert.equal(swipeDir(-4, -20, 16), 0);
+  assert.equal(swipeDir(-20, 5, 16), 3);
+  assert.equal(swipeDir(16, 15, 16), null, "分不出來");
+  assert.equal(swipeDir(40, 36, 16), 1, "滑夠遠還是斜的就挑比較長的");
+  assert.equal(swipeDir(30, 40, 16), 2);
 });

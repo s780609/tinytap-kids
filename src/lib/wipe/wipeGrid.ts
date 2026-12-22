@@ -18,6 +18,14 @@ export function createGrid(width: number, height: number, cellSize: number): Wip
   return { cols, rows, cellSize, cleared: new Uint8Array(cols * rows), clearedCount: 0 };
 }
 
+/** 擦掉這麼多，剩下的就自動刮乾淨 */
+export const DONE_RATIO = 0.65;
+
+/** 手指一次擦多粗（半徑，CSS px）：跟著窗戶大小，手機上也有手掌那麼寬，不用一直來回塗 */
+export function brushRadius(width: number, height: number): number {
+  return Math.round(Math.max(46, Math.min(88, Math.min(width, height) * 0.15)));
+}
+
 /** 擦掉中心落在圓內的格子，回傳這次新擦掉的格數 */
 export function wipeAt(g: WipeGrid, x: number, y: number, radius: number): number {
   const s = g.cellSize;

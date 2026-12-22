@@ -13,6 +13,9 @@ export interface Pt {
   y: number;
 }
 
+/** 畫得出東西的筆 */
+export type BrushKind = "pen" | "crayon" | "spray" | "bubble";
+
 /** 彩虹：不是固定的顏色，邊畫邊換色相 */
 export const RAINBOW = "rainbow";
 /** 顏色：色碼，或是彩虹 */
@@ -99,6 +102,48 @@ export function sprayGlitter(
       ctx.fill();
     }
   }
+}
+
+/**
+ * 蠟筆的一小段：中間是實心的（填色桶才不會從縫漏出去），邊緣和表面撒深淺不一的小顆粒。
+ * 橡皮擦不走這裡。
+ */
+export function drawCrayon(ctx: Ctx, from: Pt, ctrl: Pt, to: Pt, width: number, rgb: Rgb) {
+  drawCurve(ctx, from, ctrl, to, width * 0.8, rgbCss(rgb), false);
+  const len = Math.hypot(ctrl.x - from.x, ctrl.y - from.y) + Math.hypot(to.x - ctrl.x, to.y - ctrl.y);
+  const steps = Math.max(1, Math.ceil(len / 1.6));
+  const perStep = Math.max(2, Math.round(width / 5));
+  const tones = [rgbCss(mixRgb(rgb, WHITE, 0.32)), rgbCss(rgb), rgbCss(rgb), rgbCss(mixRgb(rgb, BLACK, 0.14))];
+  for (let i = 0; i < steps; i++) {
+    const t = (i + Math.random()) / steps;
+    const u = 1 - t;
+    const cx = u * u * from.x + 2 * u * t * ctrl.x + t * t * to.x;
+    const cy = u * u * from.y + 2 * u * t * ctrl.y + t * t * to.y;
+    for (let k = 0; k < perStep; k++) {
+      const a = Math.random() * Math.PI * 2;
+      // 開根號才會平均撒滿整個圓，不會全擠在中間
+      const r = Math.sqrt(Math.random()) * width * 0.54;
+      const s = 0.8 + Math.random() * 1.3;
+      ctx.fillStyle = tones[Math.floor(Math.random() * tones.length)];
+      ctx.fillRect(cx + Math.cos(a) * r - s / 2, cy + Math.sin(a) * r - s / 2, s, s);
+    }
+  }
+}
+
+/** 泡泡：透明的一顆，有外框和反光 */
+export function drawBubble(ctx: Ctx, p: Pt, r: number, rgb: Rgb) {
+  ctx.fillStyle = rgbCss(mixRgb(rgb, WHITE, 0.55), 0.45);
+  ctx.strokeStyle = rgbCss(rgb);
+  ctx.lineWidth = Math.max(1.5, r * 0.14);
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.9)";
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, r * 0.62, Math.PI * 1.05, Math.PI * 1.45);
+  ctx.stroke();
 }
 
 /** 印章：把圖案蓋在 p，稍微歪一點比較像手蓋的 */

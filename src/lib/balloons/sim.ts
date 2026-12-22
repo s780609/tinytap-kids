@@ -5,6 +5,7 @@
  */
 
 import { rand, randInt } from "../tank/rng.ts";
+import { growRainbow, rainbowArc, rainbowPoint, rainbowSlope } from "./rainbow.ts";
 
 export const TICKS_PER_SEC = 60;
 /** 每戳破這麼多顆就來一場小慶祝 */
@@ -19,9 +20,15 @@ const PARTY_BALLOON_EVERY = 8;
 /** 小動物坐多久之後自己走掉（tick） */
 const CRITTER_SIT_TICKS = 9 * TICKS_PER_SEC;
 const CRITTER_HOP_TICKS = 26;
+/** 慶祝時小動物從彩虹上溜下來要多久（tick），比慶祝短一點，落地時彩虹還在 */
+const SLIDE_TICKS = 120;
+/** 戳破的氣球飛出去的光點，多久飛到彩虹上（tick） */
+const MOTE_TICKS = 28;
 const STAR_RAIN_TICKS = 84;
 /** 連續幾顆普通氣球之後，下一顆一定是特別的 */
 const PITY_LIMIT = 5;
+/** 天上快沒氣球時，新氣球一開始衝多快（平常上升速度的幾倍，衝一下就慢下來） */
+const RUSH = 9;
 
 export const PALETTE = [
   "#FF69B4",
@@ -71,7 +78,7 @@ export interface Balloon {
   party: boolean;
 }
 
-export type ParticleKind = "dot" | "star" | "confetti" | "ring";
+export type ParticleKind = "dot" | "star" | "confetti" | "ring" | "mote";
 
 export interface Particle {
   kind: ParticleKind;
@@ -86,6 +93,8 @@ export interface Particle {
   gravity: number;
   rot: number;
   vr: number;
+  /** mote（飛去彩虹的光點）：起點與終點，位置照 life 算，不用速度 */
+  path?: { x0: number; y0: number; x1: number; y1: number };
 }
 
 export interface Critter {
@@ -94,8 +103,8 @@ export interface Critter {
   animal: number;
   x: number;
   y: number;
-  /** fall：撐降落傘往下飄；sit：坐在草地上；leave：走出畫面 */
-  state: "fall" | "sit" | "leave";
+  /** fall：撐降落傘往下飄；slide：慶祝時溜彩虹；sit：坐在草地上；leave：走出畫面 */
+  state: "fall" | "slide" | "sit" | "leave";
   /** 進入目前狀態後過了幾 tick */
   t: number;
   /** 還在跳的 tick 數（0 = 沒在跳） */
@@ -140,6 +149,8 @@ export interface World {
   tick: number;
   w: number;
   h: number;
+  /** 畫面底下讓給手勢列的高度，草地會墊高這麼多 */
+  bottom: number;
   /** 氣球的基準半徑（跟著畫面大小） */
   base: number;
   /** 場上要維持的氣球數 */
@@ -155,6 +166,8 @@ export interface World {
   pops: number;
   /** 這一輪慶祝前已經戳破的氣球顏色（長度 < CELEBRATE_EVERY） */
   streak: number[];
+  /** 天上的彩虹現在長到哪裡（0～1），慢慢追上戳破的數量 */
+  rainbow: number;
   celebrations: number;
   spawnCool: number;
   pity: number;
@@ -173,9 +186,19 @@ function layout(world: World) {
   world.target = clamp(Math.round((w * h) / 42000) + 3, 6, 12);
 }
 
-/** 草地的高度（小動物站的地方） */
+/** 小動物站的地方（腳底），離畫面底下留一段，不會被切掉或壓到手勢列 */
 export function groundY(world: World): number {
-  return world.h - Math.max(22, world.h * 0.06);
+  return world.h - world.bottom - clamp(world.h * 0.045, 18, 40);
+}
+
+/** 草地從哪裡開始：小動物站在草地中間，氣球從草地後面升起來 */
+export function hillY(world: World): number {
+  return groundY(world) - world.base * 0.9;
+}
+
+/** 現在這個畫面大小的彩虹 */
+export function worldRainbow(world: World) {
+  return rainbowArc(world.w, world.h, hillY(world));
 }
 
 /** 吹氣球最大能吹到多大，再吹就爆 */
@@ -183,12 +206,13 @@ export function maxInflate(world: World): number {
   return world.base * 2.3;
 }
 
-export function createWorld(w: number, h: number, seed: number, critterKinds = 1): World {
+export function createWorld(w: number, h: number, seed: number, critterKinds = 1, bottom = 0): World {
   const world: World = {
     seed: seed >>> 0,
     tick: 0,
     w,
     h,
+    bottom,
     base: 40,
     target: 8,
     balloons: [],
@@ -200,6 +224,7 @@ export function createWorld(w: number, h: number, seed: number, critterKinds = 1
     party: 0,
     pops: 0,
     streak: [],
+    rainbow: 0,
     celebrations: 0,
     spawnCool: 0,
     pity: 0,
@@ -219,12 +244,13 @@ export function createWorld(w: number, h: number, seed: number, critterKinds = 1
 }
 
 /** 畫面大小改變（轉向）：氣球、小動物按比例搬到新畫面裡 */
-export function resizeWorld(world: World, w: number, h: number) {
-  if (w === world.w && h === world.h) return;
+export function resizeWorld(world: World, w: number, h: number, bottom = world.bottom) {
+  if (w === world.w && h === world.h && bottom === world.bottom) return;
   const sx = w / world.w;
   const sy = h / world.h;
   world.w = w;
   world.h = h;
+  world.bottom = bottom;
   layout(world);
   for (const b of world.balloons) {
     b.bx *= sx;
@@ -366,7 +392,30 @@ function sparkle(world: World, x: number, y: number) {
   }
 }
 
-function releaseCritter(world: World, x: number, y: number) {
+/** 光點從戳破的氣球飛到彩虹的尖端，看得出來是「戳氣球讓彩虹變長」 */
+function sendMote(world: World, x: number, y: number, color: string) {
+  const tip = rainbowPoint(worldRainbow(world), (world.streak.length + 1) / CELEBRATE_EVERY, 0);
+  for (let i = 0; i < 3; i++) {
+    addParticle(world, {
+      kind: "mote",
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      size: 8 - i * 2,
+      color,
+      // 後面兩顆晚一點出發，像尾巴
+      life: -i * 3,
+      maxLife: MOTE_TICKS,
+      gravity: 0,
+      rot: 0,
+      vr: 0,
+      path: { x0: x, y0: y, x1: tip.x, y1: tip.y },
+    });
+  }
+}
+
+function addCritter(world: World, x: number, y: number, state: "fall" | "slide") {
   // 草地上太擠的話，請最早來的那隻先回家
   const staying = world.critters.filter((c) => c.state !== "leave");
   if (staying.length >= MAX_CRITTERS) {
@@ -376,13 +425,13 @@ function releaseCritter(world: World, x: number, y: number) {
   let animal = randInt(world, 0, world.critterKinds - 1);
   if (animal === world.lastAnimal) animal = (animal + 1) % world.critterKinds;
   world.lastAnimal = animal;
-  const size = world.base * 1.55;
+  const size = world.base * 1.7;
   const c: Critter = {
     id: world.nextId++,
     animal,
     x: clamp(x, size * 0.6, world.w - size * 0.6),
     y,
-    state: "fall",
+    state,
     t: 0,
     hop: 0,
     dir: x < world.w / 2 ? 1 : -1,
@@ -398,6 +447,8 @@ function celebrate(world: World) {
   world.party = PARTY_TICKS;
   confetti(world, 0, world.h, 32, -Math.PI / 3);
   confetti(world, world.w, world.h, 32, (-Math.PI * 2) / 3);
+  const foot = rainbowPoint(worldRainbow(world), 0);
+  addCritter(world, foot.x, foot.y, "slide");
   world.events.push({ type: "celebrate", count: world.celebrations });
 }
 
@@ -416,7 +467,7 @@ function popBalloon(world: World, b: Balloon, chain: boolean) {
     world.starRain = STAR_RAIN_TICKS;
     world.events.push({ type: "starRain" });
   } else if (b.kind === "gift") {
-    releaseCritter(world, b.x, b.y + b.r);
+    addCritter(world, b.x, b.y + b.r, "fall");
   } else if (b.kind === "rainbow" && !chain) {
     const max = Math.hypot(Math.max(b.x, world.w - b.x), Math.max(b.y, world.h - b.y)) + world.base;
     world.sweep = { x: b.x, y: b.y, radius: b.r, max, speed: max / 70, cool: 6 };
@@ -437,6 +488,7 @@ function popBalloon(world: World, b: Balloon, chain: boolean) {
     world.events.push({ type: "split", x: b.x, y: b.y });
   }
 
+  if (world.party === 0) sendMote(world, b.x, b.y, color);
   world.pops++;
   world.streak.push(b.color);
   if (world.streak.length >= CELEBRATE_EVERY) celebrate(world);
@@ -447,6 +499,8 @@ export function balloonAt(world: World, x: number, y: number): Balloon | null {
   for (let i = world.balloons.length - 1; i >= 0; i--) {
     const b = world.balloons[i];
     if (b.holder !== null) continue;
+    // 整顆都還躲在草地後面、看不到的不算
+    if (b.y - b.r > hillY(world)) continue;
     // 寶寶的手指不準：判定範圍比畫出來的大一圈
     const reach = b.r * 1.15 + 14;
     const dx = x - b.x;
@@ -464,18 +518,19 @@ function critterAt(world: World, x: number, y: number): Critter | null {
   return null;
 }
 
-/** 手指按下：碰到氣球就爆、碰到小動物牠會跳、空白處冒火花（按久一點會吹出新氣球） */
+/** 手指按下：碰到小動物牠會跳、碰到氣球就爆、空白處冒火花（按久一點會吹出新氣球） */
 export function pointerDown(world: World, pointer: number, x: number, y: number) {
-  const balloon = balloonAt(world, x, y);
-  if (balloon) {
-    popBalloon(world, balloon, false);
-    return;
-  }
+  // 小動物畫在氣球前面，所以先看有沒有摸到牠
   const critter = critterAt(world, x, y);
   if (critter) {
     critter.hop = CRITTER_HOP_TICKS;
     if (critter.state === "sit") critter.t = 0;
     world.events.push({ type: "critterTap", id: critter.id, animal: critter.animal });
+    return;
+  }
+  const balloon = balloonAt(world, x, y);
+  if (balloon) {
+    popBalloon(world, balloon, false);
     return;
   }
   sparkle(world, x, y);
@@ -558,8 +613,14 @@ function stepBalloons(world: World) {
   if (world.spawnCool > 0) world.spawnCool--;
   const floating = world.balloons.filter((b) => !b.party).length;
   if (floating < world.target && world.spawnCool === 0) {
-    spawnBalloon(world);
+    const b = spawnBalloon(world);
     world.spawnCool = 18 + randInt(world, 0, 24);
+    // 天上快被戳光了：新的衝快一點上來，小朋友不用等
+    const hill = hillY(world);
+    if (world.balloons.filter((it) => it.y < hill).length < world.target / 2) {
+      b.vy = b.rise * RUSH;
+      world.spawnCool = Math.round(world.spawnCool / 2);
+    }
   }
 }
 
@@ -589,6 +650,9 @@ function stepSweep(world: World) {
 }
 
 function stepEffects(world: World) {
+  const target = world.party > 0 ? 1 : world.streak.length / CELEBRATE_EVERY;
+  world.rainbow = growRainbow(world.rainbow, target);
+
   if (world.starRain > 0) {
     world.starRain--;
     if (world.starRain % 3 === 0) {
@@ -611,6 +675,8 @@ function stepEffects(world: World) {
 
   if (world.party > 0) {
     world.party--;
+    // 慶祝完彩虹收起來，下一道從頭長
+    if (world.party === 0) world.rainbow = 0;
     if (world.party % PARTY_BALLOON_EVERY === 0) {
       const b = spawnBalloon(world, "normal");
       b.party = true;
@@ -626,6 +692,14 @@ function stepEffects(world: World) {
     p.life++;
     if (p.life >= p.maxLife) {
       world.particles.splice(i, 1);
+      continue;
+    }
+    if (p.path) {
+      // 先往上飄一下再飛過去的弧線
+      const t = Math.max(0, p.life / p.maxLife);
+      const e = t * t;
+      p.x = p.path.x0 + (p.path.x1 - p.path.x0) * e;
+      p.y = p.path.y0 + (p.path.y1 - p.path.y0) * e - Math.sin(t * Math.PI) * 40;
       continue;
     }
     p.vx *= 0.98;
@@ -653,6 +727,21 @@ function stepCritters(world: World) {
         c.hop = CRITTER_HOP_TICKS;
         world.events.push({ type: "critterLand", id: c.id, animal: c.animal });
       }
+    } else if (c.state === "slide") {
+      // 坐在彩虹最外圈上，越溜越快，最後落在右邊的草地
+      const t = Math.min(1, c.t / SLIDE_TICKS);
+      const p = rainbowPoint(worldRainbow(world), t * t * (1.6 - 0.6 * t));
+      c.x = clamp(p.x, c.size * 0.6, world.w - c.size * 0.6);
+      // 橫拿時彩虹頂端很靠近畫面上緣，不要讓牠的頭被切掉
+      c.y = Math.max(c.size * 0.5, p.y - c.size * 0.4);
+      if (t >= 1) {
+        c.y = rest;
+        c.dir = -1;
+        c.state = "sit";
+        c.t = 0;
+        c.hop = CRITTER_HOP_TICKS;
+        world.events.push({ type: "critterLand", id: c.id, animal: c.animal });
+      }
     } else if (c.state === "sit") {
       c.y = rest;
       if (c.t >= CRITTER_SIT_TICKS) {
@@ -675,6 +764,15 @@ export function hopOffset(c: Critter): number {
   if (c.hop <= 0) return 0;
   const t = 1 - c.hop / CRITTER_HOP_TICKS;
   return Math.sin(t * Math.PI) * c.size * 0.45;
+}
+
+/** 小動物現在歪幾度：飄下來時左右晃、溜彩虹時貼著坡度、走路時搖搖擺擺 */
+export function critterTilt(world: World, c: Critter): number {
+  if (c.state === "fall") return Math.sin(c.t * 0.06) * 8;
+  if (c.state === "leave") return Math.sin(c.t * 0.4) * 6;
+  if (c.state === "sit") return 0;
+  const t = Math.min(1, c.t / SLIDE_TICKS);
+  return clamp(rainbowSlope(worldRainbow(world), t * t * (1.6 - 0.6 * t)), -45, 45);
 }
 
 /** 前進一個 tick */

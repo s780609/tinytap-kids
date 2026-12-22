@@ -292,6 +292,8 @@ export interface GameState {
   skids: Skid[];
   shots: Shot[];
   cash: number;
+  /** 自己買的那台車的 id（停在警察局門口的），沒有是 null */
+  ownCar: number | null;
   wanted: number;
   /** 附近沒警察多久了（tick） */
   calm: number;
@@ -529,7 +531,29 @@ function randomLaneSpot(s: GameState, near: { x: number; y: number }, min: numbe
 
 // ---------- 建立 ----------
 
-export function createGame(seed = 1): GameState {
+/** 開局帶進來的東西：上次存的錢、自己買的車 */
+export interface GameStart {
+  cash?: number;
+  car?: { kind: CarKind; color: string } | null;
+}
+
+/** 自己買的車停在警察局門口（兩台原本就有的車中間） */
+export function parkOwnCar(s: GameState, own: { kind: CarKind; color: string }): void {
+  const x = s.map.station.x;
+  const y = s.map.station.y + 1.7 * TILE;
+  const old = findCar(s, s.ownCar);
+  const removable = old && old.driver === "none" && s.player.car !== old.id && s.player.entering?.car !== old.id;
+  const others = removable ? s.cars.filter((c) => c !== old) : s.cars;
+  // 車位被別的車擋住就先不停，下次再說
+  if (others.some((c) => Math.hypot(c.x - x, c.y - y) < CAR_SPECS[own.kind].length)) return;
+  s.cars = others;
+  const car = newCar(s, own.kind, x, y, Math.PI / 2, "none");
+  car.color = own.color;
+  s.ownCar = car.id;
+  s.cars.push(car);
+}
+
+export function createGame(seed = 1, start: GameStart = {}): GameState {
   const map = createMap();
   const s: GameState = {
     map,
@@ -555,7 +579,8 @@ export function createGame(seed = 1): GameState {
     coins: [],
     skids: [],
     shots: [],
-    cash: 0,
+    cash: start.cash ?? 0,
+    ownCar: null,
     wanted: 0,
     calm: 0,
     bust: 0,
@@ -579,6 +604,7 @@ export function createGame(seed = 1): GameState {
     c.color = CAR_COLORS[c.kind][0];
     c.hp = CAR_SPECS[c.kind].hp;
   });
+  if (start.car) parkOwnCar(s, start.car);
   populate(s, true);
   return s;
 }
@@ -1705,6 +1731,30 @@ function updateMission(s: GameState, events: GameEvent[]) {
   }
   payMission(s, m, pay, events);
   if (!nextDrop(s, m)) endMission(s, events, "done");
+}
+
+// ---------- 帶路 ----------
+
+/**
+ * 沒有指定要去哪裡時，箭頭該指向哪個光圈（s.map.spots 的第幾個）：
+ * 被通緝或車子快壞了指最近的修車廠，平常指最近可以接工作的地方；做工作時由工作的箭頭帶路，回傳 -1。
+ * 走路時不指（要先有車）。
+ */
+export function suggestSpot(s: GameState): number {
+  const car = findCar(s, s.player.car);
+  if (s.mission || !car || car.wrecked) return -1;
+  const needGarage = car.kind !== "police" && s.cash >= GARAGE_COST && (s.wanted > 0 || car.hp < CAR_SPECS[car.kind].hp * 0.4);
+  let best = -1;
+  let bestD = Infinity;
+  s.map.spots.forEach((sp, i) => {
+    if ((sp.kind === "garage") !== needGarage) return;
+    const d = Math.hypot(sp.x - car.x, sp.y - car.y);
+    if (d < bestD) {
+      bestD = d;
+      best = i;
+    }
+  });
+  return best;
 }
 
 // ---------- 修車噴漆廠、工作地點的光圈 ----------

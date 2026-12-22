@@ -1,17 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  HUD_H,
   beatPhase,
   computeLayout,
   countdownLabel,
   isSideLayout,
   isNoteVisible,
+  laneCue,
   laneAt,
   noteY,
   songTimeAt,
   takeDue,
 } from "./playfield.ts";
 import type { Chart, ChartNote } from "./chart.ts";
+import type { NoteState } from "./judge.ts";
 
 const near = (a: number, b: number, eps = 1e-9) => Math.abs(a - b) < eps;
 
@@ -135,31 +138,86 @@ test("beatPhase 永遠在 [0, 1) 之內", () => {
   assert.ok(near(beatPhase(4.125, chart), 0.25, 1e-6));
 });
 
-test("computeLayout 直向：跟原本的版面一樣（舞台在上、軌道置中最多 600 寬）", () => {
-  const L = computeLayout(390, 800, 3);
+test("computeLayout 直向：舞台在上、軌道置中最多 640 寬，按鈕夠大", () => {
+  const L = computeLayout(390, 844, 3);
   assert.equal(L.side, false);
-  assert.deepEqual(L.stage, { x: 0, y: 0, w: 390, h: 272 });
-  assert.equal(L.fieldTop, 272);
-  assert.equal(L.floorY, 250);
-  assert.equal(L.lanesLeft, 0);
-  assert.equal(L.lanesW, 390);
-  assert.equal(L.laneW, 130);
-  assert.equal(L.lineY, 690);
-  assert.equal(L.btnY, 748);
-  assert.equal(L.btnR, 40);
-  assert.equal(L.animalY, 226);
-  assert.equal(L.animalSize, 64);
+  assert.deepEqual([L.stage.x, L.stage.y, L.stage.w], [0, 0, 390]);
+  assert.equal(L.fieldTop, L.stage.h);
+  assert.ok(near(L.stage.h, 844 * 0.29));
+  assert.deepEqual([L.lanesLeft, L.lanesW, L.laneW], [0, 390, 130]);
   assert.deepEqual(L.animalX, [65, 195, 325]);
-  assert.deepEqual([L.hudLeft, L.hudRight], [80, 310]);
+  assert.deepEqual([L.hudLeft, L.hudRight, L.hudTop], [82, 308, 12]);
 
   // 平板橫向夠高：還是上下排，軌道置中
   const tablet = computeLayout(1024, 768, 3);
   assert.equal(tablet.side, false);
-  assert.equal(tablet.lanesW, 600);
-  assert.equal(tablet.lanesLeft, 212);
-  assert.deepEqual(tablet.animalX, [312, 512, 712]);
-  // 很矮的直向：舞台至少 200 高
-  assert.equal(computeLayout(360, 500, 3).stage.h, 200);
+  assert.equal(tablet.lanesW, 640);
+  assert.equal(tablet.lanesLeft, 192);
+
+  for (const [w, h] of [
+    [360, 640],
+    [390, 844],
+    [360, 500],
+    [1024, 768],
+  ]) {
+    const P = computeLayout(w, h, 3);
+    const at = `${w}x${h}`;
+    assert.ok(P.stage.h >= 206, `${at} 舞台太矮`);
+    assert.ok(P.btnR * 2 >= 80, `${at} 按鈕只有 ${P.btnR * 2}`);
+    assert.ok(P.btnR * 2 < P.laneW, `${at} 按鈕互相碰到`);
+    assert.ok(P.btnY + P.btnR <= h, `${at} 按鈕超出畫面`);
+    assert.ok(P.lineY - P.fieldTop >= 150, `${at} 落下距離只有 ${P.lineY - P.fieldTop}`);
+    // 樂手站在地板上，後面那排朋友也不會頂到歌名
+    assert.ok(P.animalY - P.animalSize * 1.09 >= P.hudTop + HUD_H - 1, `${at} 朋友頂到歌名`);
+    assert.ok(P.animalY < P.floorY && P.floorY < P.stage.h);
+  }
+});
+
+test("computeLayout 判定字在線和按鈕中間，不會蓋住還沒按的星星", () => {
+  for (const [w, h] of [
+    [360, 640],
+    [390, 844],
+    [740, 360],
+    [844, 390],
+    [1024, 768],
+  ]) {
+    const L = computeLayout(w, h, 3);
+    assert.ok(L.lineY < L.judgeY && L.judgeY < L.btnY - L.btnR, `${w}x${h}`);
+  }
+});
+
+test("computeLayout 讓開瀏海與手勢列", () => {
+  const p = computeLayout(390, 844, 3, { top: 47, right: 0, bottom: 34, left: 0 });
+  const p0 = computeLayout(390, 844, 3);
+  assert.equal(p.hudTop, 59);
+  assert.ok(near(p.stage.h, p0.stage.h + 47));
+  assert.ok(p.btnY + p.btnR <= 844 - 34);
+
+  const l = computeLayout(844, 390, 3, { top: 0, right: 47, bottom: 21, left: 47 });
+  assert.equal(l.side, true);
+  assert.ok(l.lanesLeft + l.lanesW <= 844 - 47, "軌道不進右邊的瀏海");
+  assert.ok(l.animalX[0] - l.animalSize / 2 >= 47, "樂手不進左邊的瀏海");
+  assert.ok(l.btnY + l.btnR <= 390 - 21);
+  assert.equal(l.hudLeft, 127);
+});
+
+test("laneCue：最近的星星快到線上時才亮，只教前幾顆", () => {
+  const ns = (id: number, lane: number, time: number, type: "tap" | "hold" = "tap"): NoteState => ({
+    note: { id, lane, time, endTime: time, type } as ChartNote,
+    head: null,
+    tail: null,
+    holding: false,
+  });
+  const notes = [ns(0, 0, 3), ns(1, 1, 3.5, "hold"), ns(2, 0, 4)];
+  assert.equal(laneCue(notes, 0, 0, 2, 0.5, 9), null, "還早");
+  assert.equal(laneCue(notes, 0, 0, 2.75, 0.5, 9)?.near, 0.5);
+  assert.equal(laneCue(notes, 0, 0, 3.1, 0.5, 9)?.near, 1, "過線後一直亮著");
+  assert.equal(laneCue(notes, 0, 1, 2.75, 0.5, 9), null, "別的軌道不亮");
+  assert.deepEqual(laneCue(notes, 0, 1, 3.5, 0.5, 9), { near: 1, hold: true });
+  notes[0].head = "perfect";
+  assert.equal(laneCue(notes, 0, 0, 3.1, 0.5, 9), null, "按過了就不亮");
+  assert.equal(laneCue(notes, 0, 0, 4, 0.5, 9)?.near, 1);
+  assert.equal(laneCue(notes, 0, 0, 4, 0.5, 2), null, "超過要教的數量");
 });
 
 test("computeLayout 手機橫拿：舞台在左、軌道在右，音符有足夠的落下距離", () => {

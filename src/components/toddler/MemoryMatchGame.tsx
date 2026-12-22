@@ -1,17 +1,20 @@
 "use client";
 
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { audioManager } from "@/lib/audio/AudioManager";
 import { useSettings } from "@/lib/settings/SettingsContext";
 import { MEMORY_DIFFICULTIES, bestGrid, pairsFor, type MemoryDifficulty } from "@/lib/memory/deck";
 import {
   MEMORY_MODES,
   canFlip,
+  clearMissRun,
   dealCards,
   flipCard,
+  hintCards,
   isComplete,
   isPending,
   matchedPairs,
+  needsHint,
   newGame,
   parseProgress,
   pendingIsMatch,
@@ -26,8 +29,15 @@ import {
   type MemoryProgress,
 } from "@/lib/memory/game";
 import { ParticleEngine } from "@/lib/particles/ParticleEngine";
+import { buzz } from "@/lib/utils/haptics";
 import ParticleCanvas from "@/components/baby/ParticleCanvas";
-import { MEMORY_LEVELS, type MemoryItem } from "@/components/toddler/memory/memoryLevels";
+import BearSvg from "@/components/svg/animals/BearSvg";
+import RabbitSvg from "@/components/svg/animals/RabbitSvg";
+import { ResultCard, RoundButton, ToyButton } from "@/components/ui/kit";
+import { TONES } from "@/components/ui/tones";
+import MemoryCard from "@/components/toddler/memory/MemoryCard";
+import MemoryMenu from "@/components/toddler/memory/MemoryMenu";
+import { MEMORY_LEVELS } from "@/components/toddler/memory/memoryLevels";
 
 /** 記住上次選的難度、玩法、人數（只是方便，讀不到就用預設） */
 const DIFFICULTY_KEY = "tinytap-memory-difficulty";
@@ -42,12 +52,22 @@ const MATCH_MS = 400;
 const FINISH_MS = 900;
 /** 連續配對的提示停留多久 */
 const STREAK_BADGE_MS = 1400;
+/** 發完牌多久後全部翻開；每張牌錯開多久翻，像波浪一樣 */
+const DEAL_MS = 700;
+const WAVE_MS = 22;
+/** 翻錯很多次之後，停下來想多久才提示 */
+const HINT_WAIT_MS = 1800;
 
 /** 兩個人玩的兩隊 */
 const TEAMS = [
-  { name: "小熊", emoji: "🐻", color: "#FF7043" },
-  { name: "小兔", emoji: "🐰", color: "#7E57C2" },
+  { name: "小熊", Face: BearSvg, color: TONES.orange.edge },
+  { name: "小兔", Face: RabbitSvg, color: TONES.purple.face },
 ];
+
+/**
+ * 開頭的「先看一眼」：deal 發牌（蓋著）→ open 全部翻開 → closing 一張一張蓋回去 → play 開始玩
+ */
+type Stage = "deal" | "open" | "closing" | "play";
 
 /** 連續配對的音階：連得越多、爬得越高 */
 const STREAK_NOTES = [659.25, 783.99, 987.77, 1174.66, 1318.51];
@@ -59,82 +79,6 @@ function save(key: string, value: string) {
     // 無痕模式等存不了就算了
   }
 }
-
-function Stars({ count, size }: { count: number; size: number }) {
-  return (
-    <span className="inline-flex" style={{ fontSize: size, lineHeight: 1 }} aria-label={`${count} 顆星`}>
-      {[1, 2, 3].map((i) => (
-        <span key={i} style={i <= count ? undefined : { filter: "grayscale(1)", opacity: 0.3 }}>
-          ⭐
-        </span>
-      ))}
-    </span>
-  );
-}
-
-interface CardProps {
-  id: number;
-  item: MemoryItem;
-  shadow: boolean;
-  up: boolean;
-  matched: boolean;
-  /** 兩個人玩時，配到的那一隊的顏色 */
-  ring: string | null;
-  size: number;
-  iconSize: number;
-  color: string;
-}
-
-/** 一張牌：正反兩面疊在一起，翻牌是整張繞直軸轉半圈。只有自己的狀態變了才重畫 */
-const Card = memo(function Card({ id, item, shadow, up, matched, ring, size, iconSize, color }: CardProps) {
-  const face: React.CSSProperties = { backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden" };
-  return (
-    <div
-      data-card={id}
-      role="button"
-      aria-label={up ? item.name : "還沒翻開的牌"}
-      className="animate-bounce-in select-none"
-      style={{
-        width: size,
-        height: size,
-        perspective: size * 4,
-        cursor: matched ? "default" : "pointer",
-        animationDelay: `${id * 25}ms`,
-        animationFillMode: "backwards",
-      }}
-    >
-      <div
-        className="relative w-full h-full"
-        style={{
-          transformStyle: "preserve-3d",
-          transition: "transform 0.34s cubic-bezier(0.3, 1.35, 0.6, 1)",
-          transform: `${up ? "rotateY(180deg)" : ""} scale(${matched ? 0.94 : 1})`,
-        }}
-      >
-        <div
-          className="absolute inset-0 rounded-2xl shadow-lg flex items-center justify-center"
-          style={{ ...face, backgroundColor: color, boxShadow: "inset 0 0 0 4px rgba(255,255,255,0.35), 0 6px 10px rgba(0,0,0,0.15)" }}
-        >
-          <span style={{ fontSize: size * 0.36 }}>❓</span>
-        </div>
-        <div
-          className="absolute inset-0 rounded-2xl shadow-md flex items-center justify-center overflow-hidden"
-          style={{
-            ...face,
-            transform: "rotateY(180deg)",
-            // 配好的牌淡一點；透明度要放在這一面，放在翻轉的那層會把立體壓平，反而露出背面
-            opacity: matched && !ring ? 0.75 : 1,
-            transition: "opacity 0.3s",
-            backgroundColor: shadow ? "#E3E8F4" : "white",
-            boxShadow: ring ? `inset 0 0 0 ${Math.max(4, Math.round(size * 0.06))}px ${ring}` : undefined,
-          }}
-        >
-          {shadow ? item.renderShadow(iconSize) : item.render(iconSize)}
-        </div>
-      </div>
-    </div>
-  );
-});
 
 interface Result {
   stars: number;
@@ -161,10 +105,16 @@ export default function MemoryMatchGame() {
   const [area, setArea] = useState({ w: 0, h: 0 });
   /** 每次發牌加一，牌才會重新跑發牌動畫 */
   const [dealId, setDealId] = useState(0);
+  const [stage, setStage] = useState<Stage>("play");
+  /** 正在悄悄提示的牌 */
+  const [nudged, setNudged] = useState<number[]>([]);
 
   const gameRef = useRef<MemoryGame | null>(null);
   const progressRef = useRef<MemoryProgress>({});
   const pendingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** 「先看一眼」還沒跑完的計時器 */
+  const lookTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const lastTapRef = useRef({ x: 0, y: 0 });
   const busRef = useRef<GainNode | null>(null);
@@ -183,8 +133,18 @@ export default function MemoryMatchGame() {
   const clearTimers = () => {
     if (pendingTimerRef.current) clearTimeout(pendingTimerRef.current);
     pendingTimerRef.current = null;
-    timersRef.current.forEach(clearTimeout);
+    if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
+    [...timersRef.current, ...lookTimersRef.current].forEach(clearTimeout);
     timersRef.current = [];
+    lookTimersRef.current = [];
+  };
+
+  /** 看完了：一張一張蓋回去，開始玩 */
+  const closeCards = (count: number) => {
+    lookTimersRef.current.forEach(clearTimeout);
+    setStage("closing");
+    audioManager.whoosh();
+    lookTimersRef.current = [setTimeout(() => setStage("play"), count * WAVE_MS + 340)];
   };
 
   const startLevel = (i: number) => {
@@ -199,7 +159,18 @@ export default function MemoryMatchGame() {
     setDealId((n) => n + 1);
     setResult(null);
     setStreakBadge(null);
+    setNudged([]);
     commit(newGame(cards, players));
+    // 先全部翻開看一眼，再蓋回去
+    setStage("deal");
+    lookTimersRef.current = [
+      setTimeout(() => {
+        setStage("open");
+        audioManager.whoosh();
+        audioManager.speak("先看一看，記起來喔");
+      }, DEAL_MS),
+      setTimeout(() => closeCards(cards.length), DEAL_MS + cards.length * WAVE_MS + diff.lookMs),
+    ];
   };
 
   const toMenu = () => {
@@ -251,7 +222,8 @@ export default function MemoryMatchGame() {
   useEffect(
     () => () => {
       if (pendingTimerRef.current) clearTimeout(pendingTimerRef.current);
-      timersRef.current.forEach(clearTimeout);
+      if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
+      [...timersRef.current, ...lookTimersRef.current].forEach(clearTimeout);
       busRef.current?.disconnect();
       busRef.current = null;
     },
@@ -325,6 +297,7 @@ export default function MemoryMatchGame() {
     const { x, y } = lastTapRef.current;
     engineRef.current?.confetti(x, y, 20 + Math.min(next.streak, 5) * 8);
     audioManager.success();
+    buzz("success");
     if (name) audioManager.speak(name);
     if (next.streak >= 2) {
       playStreak(next.streak);
@@ -337,16 +310,39 @@ export default function MemoryMatchGame() {
     return next;
   };
 
-  /** 牌桌上按下去：找出按到哪一張牌 */
-  const onTablePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    const el = (e.target as HTMLElement).closest<HTMLElement>("[data-card]");
+  /** 翻錯很多次又停下來想：讓一對牌輕輕晃一下 */
+  const watchHint = (g: MemoryGame) => {
+    if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
+    hintTimerRef.current = null;
+    setNudged([]);
+    if (!needsHint(g)) return;
+    hintTimerRef.current = setTimeout(() => {
+      const now = gameRef.current;
+      if (!now || !needsHint(now)) return;
+      setNudged(hintCards(now));
+      commit(clearMissRun(now));
+    }, HINT_WAIT_MS);
+  };
+
+  /** 翻一張牌；(x, y) 是手指的位置，配對成功時從那裡撒彩帶 */
+  const tapCard = (id: number, x: number, y: number) => {
     let g = gameRef.current;
-    if (!el || !g) return;
-    const id = Number(el.dataset.card);
+    if (!g) return;
+    if (stage !== "play") {
+      // 還在先看一眼：點到哪張就唸出牠的名字，幫忙記
+      const item = itemsById.get(g.cards[id].itemId);
+      if (stage === "open" && item) {
+        audioManager.pop();
+        audioManager.speak(item.name);
+        setNudged([id]);
+      }
+      return;
+    }
     // 還在等判定時又翻下一張：馬上判定，不用等牌蓋回去
     const settled = settle(g);
     if (settled !== g && !canFlip(settled, id)) {
       commit(settled);
+      watchHint(settled);
       return;
     }
     g = settled;
@@ -355,271 +351,228 @@ export default function MemoryMatchGame() {
     audioManager.pop();
     g = flipCard(g, id);
     commit(g);
+    watchHint(g);
     if (isPending(g)) {
-      lastTapRef.current = { x: e.clientX, y: e.clientY };
+      lastTapRef.current = { x, y };
       pendingTimerRef.current = setTimeout(
         () => {
           const now = gameRef.current;
-          if (now) commit(settle(now));
+          if (!now) return;
+          const done = settle(now);
+          commit(done);
+          watchHint(done);
         },
         pendingIsMatch(g) ? MATCH_MS : diff.peekMs
       );
     }
   };
 
+  const cardIdOf = (e: React.SyntheticEvent) => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>("[data-card]");
+    return el ? Number(el.dataset.card) : null;
+  };
+
   // ---------- 選關卡 ----------
   if (!level || levelIdx === null || !game) {
-    const pill = (active: boolean) =>
-      `px-3.5 py-2 rounded-full text-base font-black transition-colors active:scale-95 ${
-        active ? "bg-[#4FC3F7] text-white shadow" : "text-[#0288D1]"
-      }`;
     return (
-      <div className="flex flex-col items-center h-dvh overflow-y-auto p-6 pt-20 pb-10 gap-3 select-none">
-        <h1 className="text-3xl md:text-4xl font-black text-[#4FC3F7] animate-bounce-in">🃏 記憶翻牌</h1>
-        <p className="text-lg font-bold text-[#4A4A4A]">
-          {mode === "shadow" ? "選一關，找出誰的影子！" : "選一關，找出一樣的配對！"}
-        </p>
-        <div className="flex gap-1 rounded-full bg-white/80 p-1.5 shadow">
-          {MEMORY_DIFFICULTIES.map((d) => (
-            <button
-              key={d.id}
-              type="button"
-              aria-pressed={d.id === difficulty}
-              onClick={() => chooseDifficulty(d.id)}
-              className={pill(d.id === difficulty)}
-            >
-              {d.emoji} {d.label}
-            </button>
-          ))}
-        </div>
-        <div className="flex flex-wrap justify-center gap-2">
-          <div className="flex gap-1 rounded-full bg-white/80 p-1.5 shadow">
-            {MEMORY_MODES.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                aria-pressed={m.id === mode}
-                onClick={() => chooseMode(m.id)}
-                className={pill(m.id === mode)}
-              >
-                {m.emoji} {m.label}
-              </button>
-            ))}
-          </div>
-          <div className="flex gap-1 rounded-full bg-white/80 p-1.5 shadow">
-            {([1, 2] as const).map((n) => (
-              <button
-                key={n}
-                type="button"
-                aria-pressed={n === players}
-                onClick={() => choosePlayers(n)}
-                className={pill(n === players)}
-              >
-                {n === 1 ? "🙂 一個人" : "👫 兩個人"}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-4 w-full max-w-2xl mt-1">
-          {MEMORY_LEVELS.map((lv, i) => {
-            const rec = progress[progressKey(lv.id, difficulty, mode)];
-            return (
-              <button
-                key={lv.id}
-                type="button"
-                onClick={() => {
-                  audioManager.pop();
-                  startLevel(i);
-                }}
-                className="relative flex flex-col items-center rounded-3xl p-3 shadow-lg active:scale-95 transition-transform"
-                style={{ backgroundColor: lv.color }}
-              >
-                <span className="text-sm font-black text-white/80">第 {i + 1} 關</span>
-                <span className="text-5xl leading-none my-1">{lv.emoji}</span>
-                <span className="text-xl font-black text-white">{lv.title}</span>
-                {/* 這一關會出現的圖，先看三個 */}
-                <span className="mt-2 flex gap-1 rounded-2xl bg-white/90 p-1.5">
-                  {lv.items.slice(0, 3).map((it, k) => (
-                    <span key={it.id} className="w-9 h-9 flex items-center justify-center overflow-hidden rounded-lg">
-                      {mode === "shadow" && k === 1 ? it.renderShadow(36) : it.render(36)}
-                    </span>
-                  ))}
-                </span>
-                <span className="mt-1 text-xs font-bold text-white/90">
-                  {pairsFor(lv.items.length, diff)} 對{rec ? `・最少翻 ${rec.tries} 次` : ""}
-                </span>
-                <span className="mt-1 rounded-full bg-white/85 px-2 py-0.5">
-                  <Stars count={rec?.stars ?? 0} size={18} />
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <MemoryMenu
+        difficulty={difficulty}
+        mode={mode}
+        players={players}
+        progress={progress}
+        onDifficulty={chooseDifficulty}
+        onMode={chooseMode}
+        onPlayers={choosePlayers}
+        onStart={(i) => {
+          audioManager.pop();
+          startLevel(i);
+        }}
+      />
     );
   }
 
   // ---------- 翻牌 ----------
   const next = levelIdx + 1 < MEMORY_LEVELS.length ? levelIdx + 1 : null;
   const grid = bestGrid(game.cards.length, area.w, area.h, GAP);
-  const iconSize = Math.round(grid.size * level.iconScale);
   const best = progress[progressKey(level.id, difficulty, mode)];
   const twoPlayers = game.players === 2;
   const winner = result ? winnerOf(result.scores) : -1;
+  const looking = stage === "deal" || stage === "open";
+  const firstOf = grid.rowSizes.map((_, r) => grid.rowSizes.slice(0, r).reduce((a, b) => a + b, 0));
+  const WinnerFace = winner >= 0 ? TEAMS[winner].Face : null;
 
   return (
-    <div className="flex flex-col items-center h-dvh p-3 pt-4 gap-2 relative overflow-hidden select-none">
-      <ParticleCanvas engineRef={engineRef} />
-
-      <div className="z-10 flex w-full max-w-3xl flex-wrap items-center justify-between gap-x-3 gap-y-1 pl-16">
-        <p className="order-1 text-xl md:text-2xl font-black whitespace-nowrap" style={{ color: level.color }}>
-          {level.emoji} {level.title}
-          <span className="ml-2 text-base text-[#FF69B4]">
-            {matchedPairs(game)} / {totalPairs(game)} 對
-          </span>
-        </p>
-        <button
-          type="button"
-          onClick={toMenu}
-          className="order-2 landscape:order-3 px-4 py-2 rounded-full bg-white text-base font-bold text-[#0288D1] shadow active:scale-95 whitespace-nowrap"
-        >
-          🗂️ 換關卡
-        </button>
-        <div className="order-3 landscape:order-2 w-full landscape:w-auto flex items-center justify-center gap-2 text-base font-black">
-          {twoPlayers ? (
-            TEAMS.map((t, i) => {
+    <div className="play-frame select-none" style={{ background: `linear-gradient(#fff, ${TONES[level.tone].soft})` }}>
+      <div className="play-hud">
+        {looking ? (
+          <div className="play-hud-main" role="status">
+            <p className="text-lg leading-tight font-black">
+              先看一看<span className="memory-look-more">，記起來</span>
+            </p>
+            <span className="memory-look-track">
+              <span
+                className="memory-look-bar"
+                style={{
+                  backgroundColor: TONES[level.tone].face,
+                  animationDuration: `${game.cards.length * WAVE_MS + diff.lookMs}ms`,
+                  animationPlayState: stage === "open" ? "running" : "paused",
+                }}
+              />
+            </span>
+          </div>
+        ) : twoPlayers ? (
+          <div className="play-hud-main memory-teams">
+            {TEAMS.map((t, i) => {
               const active = game.turn === i && !result;
               return (
                 <span
                   key={t.name}
-                  className="flex items-center gap-1 rounded-full px-3 py-1 transition-all duration-300"
-                  style={
-                    active
-                      ? { backgroundColor: t.color, color: "white", transform: "scale(1.12)", boxShadow: "0 4px 10px rgba(0,0,0,0.2)" }
-                      : { backgroundColor: "rgba(255,255,255,0.75)", color: t.color, opacity: 0.75 }
-                  }
+                  aria-label={`${t.name} ${game.scores[i]} 對${active ? "，輪到你了" : ""}`}
+                  className="memory-team"
+                  data-on={active || undefined}
+                  style={{ "--team": t.color } as React.CSSProperties}
                 >
-                  {t.emoji} {t.name}
-                  <span className="ml-1 rounded-full bg-white/90 px-2 text-[#4A4A4A]">{game.scores[i]}</span>
+                  <t.Face size={36} />
+                  <span className="text-2xl font-black">{game.scores[i]}</span>
                 </span>
               );
-            })
-          ) : (
-            <>
-              <span className="rounded-full bg-white/75 px-3 py-1 text-[#4A4A4A]">👆 翻了 {game.tries} 次</span>
-              {best && <span className="rounded-full bg-white/75 px-3 py-1 text-[#F9A825]">🏅 最少 {best.tries} 次</span>}
-            </>
-          )}
-        </div>
+            })}
+          </div>
+        ) : (
+          <div className="play-hud-main">
+            <p className="text-xl leading-tight font-black">
+              {matchedPairs(game)} / {totalPairs(game)} 對
+            </p>
+            <p className="text-sm font-bold opacity-75">
+              <span className="whitespace-nowrap">翻了 {game.tries} 次</span>
+              {best && <span className="memory-best whitespace-nowrap">最少 {best.tries} 次</span>}
+            </p>
+          </div>
+        )}
+        {looking ? (
+          <RoundButton label="記好了，開始玩" icon="check" tone="green" disabled={stage === "deal"} onClick={() => closeCards(game.cards.length)} />
+        ) : (
+          <RoundButton label="選關卡" icon="grid" onClick={toMenu} />
+        )}
       </div>
 
-      <div ref={areaRef} className="z-10 flex-1 min-h-0 w-full flex items-center justify-center relative">
+      <div ref={areaRef} className="memory-table">
         <div
           key={dealId}
-          className="grid touch-manipulation"
-          style={{ gap: GAP, gridTemplateColumns: `repeat(${grid.cols}, ${grid.size}px)`, gridAutoRows: `${grid.size}px` }}
-          onPointerDown={onTablePointerDown}
+          className="flex flex-col items-center"
+          style={{ gap: GAP }}
+          onPointerDown={(e) => {
+            const id = cardIdOf(e);
+            if (id !== null) tapCard(id, e.clientX, e.clientY);
+          }}
+          // 鍵盤按下去的 click：detail 是 0
+          onClick={(e) => {
+            const id = cardIdOf(e);
+            if (e.detail === 0 && id !== null) tapCard(id, window.innerWidth / 2, window.innerHeight / 2);
+          }}
         >
-          {grid.size > 0 &&
-            game.cards.map((card) => {
-              const owner = game.owner[card.id];
-              return (
-                <Card
-                  key={card.id}
-                  id={card.id}
-                  item={itemsById.get(card.itemId)!}
-                  shadow={card.shadow}
-                  up={owner >= 0 || game.faceUp.includes(card.id)}
-                  matched={owner >= 0}
-                  ring={twoPlayers && owner >= 0 ? TEAMS[owner].color : null}
-                  size={grid.size}
-                  iconSize={iconSize}
-                  color={level.color}
-                />
-              );
-            })}
+          {grid.w > 0 &&
+            grid.rowSizes.map((count, r) => (
+              <div key={r} className="flex justify-center" style={{ gap: GAP }}>
+                {game.cards.slice(firstOf[r], firstOf[r] + count).map((card) => {
+                  const owner = game.owner[card.id];
+                  return (
+                    <MemoryCard
+                      key={card.id}
+                      id={card.id}
+                      item={itemsById.get(card.itemId)!}
+                      level={level}
+                      shadow={card.shadow}
+                      up={stage === "open" || owner >= 0 || game.faceUp.includes(card.id)}
+                      matched={owner >= 0}
+                      ring={twoPlayers && owner >= 0 ? TEAMS[owner].color : null}
+                      w={grid.w}
+                      h={grid.h}
+                      delay={stage === "play" ? 0 : card.id * WAVE_MS}
+                      nudge={nudged.includes(card.id)}
+                    />
+                  );
+                })}
+              </div>
+            ))}
         </div>
 
         {streakBadge && !result && (
           <div className="absolute inset-x-0 top-1 flex justify-center pointer-events-none">
             <span
               key={streakBadge.key}
-              className="animate-bounce-in rounded-full bg-[#FF7043] px-5 py-2 text-xl font-black text-white shadow-lg"
+              className="animate-bounce-in rounded-full px-5 py-2 text-xl font-black text-white shadow-lg"
+              style={{ backgroundColor: TONES.orange.edge }}
             >
-              🔥 連續 {streakBadge.n} 對！
+              連續 {streakBadge.n} 對！
             </span>
           </div>
         )}
       </div>
 
       {result && (
-        <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/30 backdrop-blur-sm p-3">
-          <div className="bg-white rounded-3xl p-6 landscape:p-4 text-center shadow-2xl animate-celebrate max-h-full overflow-y-auto flex flex-col landscape:flex-row landscape:items-center gap-4 landscape:gap-6">
-            <div className="flex flex-col items-center gap-1">
-              {twoPlayers ? (
-                <>
-                  <div className="text-5xl">{winner < 0 ? "🤝" : TEAMS[winner].emoji}</div>
-                  <h2 className="text-3xl font-black" style={{ color: winner < 0 ? "#FF69B4" : TEAMS[winner].color }}>
-                    {winner < 0 ? "平手！都好棒！" : `${TEAMS[winner].name}贏了！`}
-                  </h2>
-                  <p className="flex gap-3 text-xl font-black">
-                    {TEAMS.map((t, i) => (
-                      <span key={t.name} style={{ color: t.color }}>
-                        {t.emoji} {result.scores[i]} 對
-                      </span>
-                    ))}
-                  </p>
-                </>
-              ) : (
-                <>
-                  <Stars count={result.stars} size={48} />
-                  <h2 className="text-3xl font-black text-[#FF69B4]">太厲害了！</h2>
-                  <p className="text-lg font-bold text-gray-500">{level.title}全部配對成功！</p>
-                  <p className="text-base font-bold text-[#4A4A4A]">
-                    👆 翻了 {result.tries} 次
-                    {result.newBest && <span className="ml-2 text-[#F9A825]">🏅 新紀錄！</span>}
-                  </p>
-                </>
-              )}
-              {result.bestStreak >= 2 && (
-                <p className="text-base font-bold text-[#FF7043]">🔥 最多連續 {result.bestStreak} 對</p>
-              )}
-            </div>
-            <div className="flex flex-col gap-2 min-w-[220px]">
+        <ResultCard
+          title={!twoPlayers ? "全部找到了！" : winner < 0 ? "平手！都好棒！" : `${TEAMS[winner].name}隊贏了！`}
+          stars={twoPlayers ? undefined : result.stars}
+          art={
+            twoPlayers ? (
+              <span className="flex justify-center">
+                {WinnerFace ? (
+                  <WinnerFace size={120} />
+                ) : (
+                  <>
+                    <BearSvg size={96} />
+                    <RabbitSvg size={96} />
+                  </>
+                )}
+              </span>
+            ) : undefined
+          }
+          message={
+            twoPlayers ? (
+              `小熊 ${result.scores[0]} 對，小兔 ${result.scores[1]} 對`
+            ) : (
+              <>
+                翻了 {result.tries} 次{result.newBest && "，是最少的一次！"}
+              </>
+            )
+          }
+          actions={
+            <>
               {next !== null && (
-                <button
-                  type="button"
+                <ToyButton
+                  size="lg"
+                  tone={MEMORY_LEVELS[next].tone}
+                  icon="next"
                   onClick={() => {
                     audioManager.pop();
                     startLevel(next);
                   }}
-                  className="px-6 py-3 rounded-2xl text-white font-bold text-lg active:scale-95 transition-transform"
-                  style={{ backgroundColor: MEMORY_LEVELS[next].color }}
                 >
-                  下一關：{MEMORY_LEVELS[next].emoji} {MEMORY_LEVELS[next].title} ➡️
-                </button>
+                  下一關：{MEMORY_LEVELS[next].title}
+                </ToyButton>
               )}
-              <button
-                type="button"
-                onClick={() => {
-                  audioManager.pop();
-                  startLevel(levelIdx);
-                }}
-                className="px-6 py-3 rounded-2xl bg-[#4FC3F7] text-white font-bold text-lg active:scale-95 transition-transform"
-              >
-                🔁 再玩一次
-              </button>
-              <button
-                type="button"
-                onClick={toMenu}
-                className="px-6 py-2.5 rounded-2xl bg-gray-100 text-gray-600 font-bold text-base active:scale-95 transition-transform"
-              >
-                🗂️ 選關卡
-              </button>
-            </div>
-          </div>
-        </div>
+              <span className="flex w-full justify-center gap-3">
+                <ToyButton
+                  icon="restart"
+                  onClick={() => {
+                    audioManager.pop();
+                    startLevel(levelIdx);
+                  }}
+                >
+                  再玩一次
+                </ToyButton>
+                <ToyButton icon="grid" onClick={toMenu}>
+                  選關卡
+                </ToyButton>
+              </span>
+            </>
+          }
+        >
+          {result.bestStreak >= 2 && <p className="text-base font-bold opacity-75">最多連續找到 {result.bestStreak} 對</p>}
+        </ResultCard>
       )}
+      <ParticleCanvas engineRef={engineRef} />
     </div>
   );
 }

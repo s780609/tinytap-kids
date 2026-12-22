@@ -4,6 +4,7 @@
  * 各有 5 以內與 10 以內兩關。圖在 components/toddler/counting/CountingArt.tsx（id 對應）。
  */
 
+import { splitRows } from "../memory/deck.ts";
 import { rand, randInt } from "../tank/rng.ts";
 
 export type Rng = { seed: number };
@@ -79,19 +80,18 @@ export interface Level {
   max: number;
   /** 過關拿到的貼紙 */
   sticker: KindId;
-  color: string;
 }
 
 /** 第一關跟原本的玩法一樣（1～5 選數字），後面的關卡才慢慢變難 */
 export const LEVELS: Level[] = [
-  { id: "count5", mode: "count", title: "數到 5", min: 1, max: 5, sticker: "apple", color: "#4FC3F7" },
-  { id: "more5", mode: "compare", title: "哪邊多", min: 1, max: 5, sticker: "duck", color: "#FFB74D" },
-  { id: "give5", mode: "give", title: "拿幾個", min: 1, max: 5, sticker: "cookie", color: "#F48FB1" },
-  { id: "plus1", mode: "plus", title: "再多一個", min: 2, max: 6, sticker: "balloon", color: "#81C784" },
-  { id: "count10", mode: "count", title: "數到 10", min: 4, max: 10, sticker: "star", color: "#7986CB" },
-  { id: "more10", mode: "compare", title: "哪邊多 10", min: 3, max: 10, sticker: "fish", color: "#4DB6AC" },
-  { id: "give10", mode: "give", title: "拿更多", min: 5, max: 9, sticker: "flower", color: "#BA68C8" },
-  { id: "plus10", mode: "plus", title: "加加看", min: 3, max: 10, sticker: "car", color: "#FF8A65" },
+  { id: "count5", mode: "count", title: "數到 5", min: 1, max: 5, sticker: "apple" },
+  { id: "more5", mode: "compare", title: "哪邊多", min: 1, max: 5, sticker: "duck" },
+  { id: "give5", mode: "give", title: "拿幾個", min: 1, max: 5, sticker: "cookie" },
+  { id: "plus1", mode: "plus", title: "再多一個", min: 2, max: 6, sticker: "balloon" },
+  { id: "count10", mode: "count", title: "數到 10", min: 4, max: 10, sticker: "star" },
+  { id: "more10", mode: "compare", title: "哪邊多 10", min: 3, max: 10, sticker: "fish" },
+  { id: "give10", mode: "give", title: "拿更多", min: 5, max: 9, sticker: "flower" },
+  { id: "plus10", mode: "plus", title: "加加看", min: 3, max: 10, sticker: "car" },
 ];
 
 /** 畫面上一堆東西最多幾個 */
@@ -310,12 +310,39 @@ export function stickerCount(p: Progress): number {
 
 /**
  * 在 w×h 的框裡排 cols×rows 格東西，每個東西可以多大（留一點間隔）。
- * 最小 28px（還點得到），最大 120px（大螢幕不要大得誇張）。
+ * 最小 28px（還點得到），最大 max（大螢幕不要大得誇張）；fill 是東西佔一格的多少。
  */
-export function fitSize(w: number, h: number, cols: number, rows: number): number {
+export function fitSize(w: number, h: number, cols: number, rows: number, max = 120, fill = 0.8): number {
   if (w <= 0 || h <= 0 || cols <= 0 || rows <= 0) return 28;
-  const s = Math.min(w / cols, h / rows) * 0.8;
-  return Math.max(28, Math.min(120, Math.floor(s)));
+  const s = Math.min(w / cols, h / rows) * fill;
+  return Math.max(28, Math.min(max, Math.floor(s)));
+}
+
+/** 每排最多幾個（一隻手的手指數，比較好數） */
+const PER_ROW = 5;
+/** 多排一排要大超過這個比例才值得：同樣大小時，排數少的比較好數 */
+const EXTRA_ROW_GAIN = 1.1;
+
+/** 照框的形狀挑排法：直的框排成好幾排、橫的框排成一長條，東西畫到最大 */
+export function arrange(n: number, w: number, h: number, max = 190): { rows: number[]; size: number } {
+  let best = { rows: layoutRows(n), size: 28 };
+  let bestScore = 0;
+  for (let r = 1; r <= Math.min(4, n); r++) {
+    const rows = splitRows(n, r);
+    const cols = Math.max(...rows);
+    if (cols > PER_ROW) continue;
+    const size = fitSize(w, h, cols, r, max, 0.86);
+    if (size > bestScore * (bestScore ? EXTRA_ROW_GAIN : 1)) {
+      best = { rows, size };
+      bestScore = size;
+    }
+  }
+  return best;
+}
+
+/** 骰子點：數字底下畫同樣數量的點點，一排最多 5 個 */
+export function dotRows(n: number): number[] {
+  return n <= PER_ROW ? (n > 0 ? [n] : []) : [PER_ROW, n - PER_ROW];
 }
 
 /** 題目怎麼問（唸出來用國字；digits = true 時數字用阿拉伯數字，給畫面顯示） */

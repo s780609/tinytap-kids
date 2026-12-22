@@ -143,7 +143,6 @@ export type DishId = "pancake" | "cake" | "pizza" | "sundae" | "burger";
 export interface Dish {
   id: DishId;
   title: string;
-  color: string;
   region: Region;
   left: ToppingId[];
   right: ToppingId[];
@@ -154,7 +153,6 @@ export const DISHES: Dish[] = [
   {
     id: "pancake",
     title: "鬆餅",
-    color: "#FFB74D",
     region: { cx: 100, cy: 92, rx: 60, ry: 21 },
     left: ["strawberry", "blueberry", "banana", "kiwi"],
     right: ["chocChip", "sprinkles", "cream", "mint"],
@@ -163,7 +161,6 @@ export const DISHES: Dish[] = [
   {
     id: "cake",
     title: "生日蛋糕",
-    color: "#F48FB1",
     region: { cx: 100, cy: 86, rx: 62, ry: 20 },
     left: ["candlePink", "candleBlue", "candleYellow", "candleGreen"],
     right: ["strawberry", "cherry", "heart", "star"],
@@ -172,7 +169,6 @@ export const DISHES: Dish[] = [
   {
     id: "pizza",
     title: "披薩",
-    color: "#EF5350",
     region: { cx: 100, cy: 100, rx: 66, ry: 66 },
     left: ["pepperoni", "pepper", "mushroom", "pineapple"],
     right: ["corn", "olive", "tomato", "shrimp"],
@@ -181,7 +177,6 @@ export const DISHES: Dish[] = [
   {
     id: "sundae",
     title: "冰淇淋聖代",
-    color: "#BA68C8",
     region: { cx: 100, cy: 80, rx: 56, ry: 26 },
     left: ["scoopVanilla", "scoopStrawberry", "scoopChoco", "scoopMint"],
     right: ["cherry", "wafer", "banana", "blueberry"],
@@ -190,7 +185,6 @@ export const DISHES: Dish[] = [
   {
     id: "burger",
     title: "漢堡",
-    color: "#8D6E63",
     region: { cx: 100, cy: 110, rx: 64, ry: 24 },
     left: ["patty", "egg", "lettuce", "cheeseSlice"],
     right: ["tomato", "onion", "pickle", "bacon"],
@@ -202,6 +196,11 @@ export function getDish(id: DishId): Dish {
   const d = DISHES.find((x) => x.id === id);
   if (!d) throw new Error(`沒有這道料理：${id}`);
   return d;
+}
+
+/** 這道料理的全部配料，照架子上的順序 */
+export function trayOf(dish: Dish): ToppingId[] {
+  return [...dish.left, ...dish.right, ...dish.bottom];
 }
 
 export interface Placed {
@@ -235,6 +234,13 @@ export function clampToRegion(r: Region, x: number, y: number): { x: number; y: 
   return { x: r.cx + (x - r.cx) / d, y: r.cy + (y - r.cy) / d };
 }
 
+/** 料理上隨便一個位置（u、v 是 0～1 的亂數），離邊緣留一點 */
+export function spotIn(r: Region, u: number, v: number): { x: number; y: number } {
+  const d = Math.sqrt(u) * 0.85;
+  const a = v * Math.PI * 2;
+  return { x: r.cx + Math.cos(a) * d * r.rx, y: r.cy + Math.sin(a) * d * r.ry };
+}
+
 export function candleCount(items: Placed[]): number {
   return items.filter((p) => TOPPINGS[p.topping].candle).length;
 }
@@ -251,6 +257,32 @@ export function addItem(items: Placed[], item: Placed): Placed[] | null {
     if (idx >= 0) next.splice(idx, 1);
   }
   return next;
+}
+
+/** 「上一步」：拿掉最後放的那個 */
+export function undoItem(items: Placed[]): Placed[] {
+  return items.slice(0, -1);
+}
+
+/** 火焰離蠟燭底部多高、手指離火焰多近就算點到（小手指點不準，抓寬一點） */
+const FLAME_Y = 38;
+const FLAME_REACH = 30;
+
+/** 手指在 (x, y) 會吹熄哪根還亮著的蠟燭：最近的那根，太遠就沒有 */
+export function candleAt(items: Placed[], lit: number[], x: number, y: number): number | null {
+  let best: number | null = null;
+  let bestD = FLAME_REACH;
+  for (const p of items) {
+    if (!lit.includes(p.key)) continue;
+    // 蠟燭很高，點到蠟燭身體也算
+    const top = p.y - FLAME_Y * p.scale;
+    const d = Math.hypot(x - p.x, y - Math.max(top, Math.min(p.y, y)));
+    if (d < bestD) {
+      best = p.key;
+      bestD = d;
+    }
+  }
+  return best;
 }
 
 /** 畫的順序：醬料在最下面，其餘由後（y 小）往前（y 大）疊 */
@@ -299,7 +331,7 @@ export function makeOrder(state: { seed: number }, served: number, prev?: Order 
   for (let i = 0; i < 8 && prev && customer === prev.customer; i++) customer = pickFrom(state, CUSTOMERS).id;
   let dish = pickFrom(state, DISHES);
   for (let i = 0; i < 8 && prev && dish.id === prev.dish; i++) dish = pickFrom(state, DISHES);
-  const pool = [...dish.left, ...dish.right, ...dish.bottom].filter((id, i, all) => !TOPPINGS[id].candle && all.indexOf(id) === i);
+  const pool = trayOf(dish).filter((id) => !TOPPINGS[id].candle);
   const want: ToppingId[] = [];
   const n = Math.min(wantCount(served), pool.length);
   while (want.length < n) {

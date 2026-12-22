@@ -1,6 +1,7 @@
 "use client";
 
 import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Icon, Star, type IconName } from "@/components/ui/icons";
 import { toneVars, type Tone } from "@/components/ui/tones";
 
@@ -139,7 +140,7 @@ export function MenuShell({
   );
 }
 
-/** 蓋在畫面上的紙卡（說明、圖鑑、選關卡）。點外面或右上角關掉 */
+/** 蓋在畫面上的紙卡（說明、圖鑑、選關卡）。點外面或右上角關掉。直接掛在 body 底下，不會被遊戲的圖層壓住 */
 export function Sheet({
   title,
   onClose,
@@ -153,7 +154,7 @@ export function Sheet({
   wide?: boolean;
   children: ReactNode;
 }) {
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center bg-ink/50 p-3"
       role="dialog"
@@ -171,7 +172,8 @@ export function Sheet({
         </div>
         <div className="overflow-y-auto px-5 pb-5 pt-1">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -216,10 +218,13 @@ export function ResultCard({
           </div>
         )}
         <div className="result-body">
-          <h2 className="text-3xl font-black leading-tight text-balance">{title}</h2>
-          {message && <p className="mt-1 text-lg font-bold opacity-75 text-pretty">{message}</p>}
-          {children && <div className="mt-3">{children}</div>}
-          <div className="mt-5 flex flex-wrap justify-center gap-3">{actions}</div>
+          <div className="result-text min-h-0 overflow-y-auto">
+            <h2 className="text-3xl font-black leading-tight text-balance">{title}</h2>
+            {message && <p className="mt-1 text-lg font-bold opacity-75 text-pretty">{message}</p>}
+            {children && <div className="mt-3">{children}</div>}
+          </div>
+          {/* 內容再長，按鈕也固定在卡片底部 */}
+          <div className="result-actions shrink-0 pt-4 flex flex-wrap justify-center gap-3">{actions}</div>
         </div>
       </div>
     </div>

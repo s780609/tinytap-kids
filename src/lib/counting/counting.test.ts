@@ -6,12 +6,14 @@ import {
   MAX_ITEMS,
   ROUNDS_PER_LEVEL,
   addStar,
+  arrange,
   askText,
   cheerText,
   fitSize,
   itemTotal,
   completeLevel,
   countPhrase,
+  dotRows,
   emptyProgress,
   getKind,
   getLevel,
@@ -202,6 +204,32 @@ test("fitSize：放得下、有上下限", () => {
     const s = fitSize(w, h, c, r);
     assert.ok(s * c <= w && s * r <= h, `${w}x${h}`);
   }
+});
+
+test("arrange：放得下、每排最多 5 個；直的框會多排幾排，東西比兩排的大", () => {
+  for (let n = 1; n <= MAX_ITEMS; n++) {
+    for (const [w, h] of [[336, 300], [366, 470], [600, 260], [150, 180], [800, 560]]) {
+      const { rows, size } = arrange(n, w, h);
+      assert.equal(rows.reduce((a, b) => a + b, 0), n);
+      assert.ok(rows.every((r) => r >= 1 && r <= 5), `n=${n} ${rows}`);
+      assert.ok(size * Math.max(...rows) <= w && size * rows.length <= h, `n=${n} ${w}×${h}`);
+      assert.ok(size >= fitSize(w, h, Math.max(...layoutRows(n)), layoutRows(n).length) * 0.95, `n=${n} ${w}×${h} 比排兩排的小`);
+    }
+  }
+  assert.deepEqual(arrange(3, 366, 470).rows, [2, 1]);
+  assert.deepEqual(arrange(3, 600, 260).rows, [3]);
+  assert.ok(arrange(10, 366, 470).rows.length >= 3);
+  // 還沒量到大小時不會壞掉
+  assert.equal(arrange(4, 0, 0).size, 28);
+});
+
+test("dotRows：點點的數量就是那個數字，一排最多 5 個", () => {
+  for (let n = 0; n <= 10; n++) {
+    const rows = dotRows(n);
+    assert.equal(rows.reduce((a, b) => a + b, 0), n);
+    assert.ok(rows.length <= 2 && rows.every((r) => r >= 1 && r <= 5));
+  }
+  assert.deepEqual(dotRows(7), [5, 2]);
 });
 
 test("askText／cheerText：題目與答對時唸的話", () => {

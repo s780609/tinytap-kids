@@ -3,7 +3,8 @@
  * 全部用 SVG 畫，不靠 emoji，所有裝置看起來都一樣。
  */
 
-import type { DishId, Placed, ToppingId } from "@/lib/kitchen/kitchen";
+import { useId } from "react";
+import { drawOrder, type DishId, type Placed, type ToppingId } from "@/lib/kitchen/kitchen";
 
 // ---------- 小工具 ----------
 
@@ -123,15 +124,13 @@ function Candle({ color, lit }: { color: string; lit: boolean }) {
           <path d="M0 -42 C2.5 -39 2.5 -36.5 0 -35.5 C-2.5 -36.5 -2.5 -39 0 -42Z" fill="#FFF59D" />
         </g>
       )}
-      {/* 點火焰的感應範圍：小手指點不準也沒關係 */}
-      {lit && <rect x={-11} y={-54} width={22} height={58} fill="transparent" />}
     </g>
   );
 }
 
 // ---------- 配料 ----------
 
-export function ToppingArt({ id, lit = false }: { id: ToppingId; lit?: boolean }) {
+function ToppingArt({ id, lit = false }: { id: ToppingId; lit?: boolean }) {
   const candle = CANDLE_COLORS[id];
   if (candle) return <Candle color={candle} lit={lit} />;
 
@@ -707,7 +706,7 @@ export const DISH_VIEWBOX: Record<DishId, string> = {
   burger: "0 68 200 126",
 };
 
-export function DishBase({ id }: { id: DishId }) {
+function DishBase({ id }: { id: DishId }) {
   if (id === "pancake") return <Pancakes />;
   if (id === "cake") return <Cake />;
   if (id === "sundae") return <Sundae />;
@@ -715,26 +714,103 @@ export function DishBase({ id }: { id: DishId }) {
   return <PizzaBase />;
 }
 
+/** 咬掉的地方：三口，都在料理的右上角，不會咬到盤子 */
+const BITES: Record<DishId, [number, number, number][]> = {
+  pancake: [
+    [160, 84, 19],
+    [138, 72, 18],
+    [164, 106, 16],
+  ],
+  cake: [
+    [168, 90, 19],
+    [148, 74, 18],
+    [168, 114, 17],
+  ],
+  pizza: [
+    [146, 34, 23],
+    [170, 64, 23],
+    [118, 22, 22],
+  ],
+  sundae: [
+    [152, 72, 18],
+    [130, 58, 17],
+    [108, 52, 16],
+  ],
+  burger: [
+    [162, 104, 17],
+    [142, 92, 17],
+    [160, 122, 14],
+  ],
+};
+
+export const BITE_COUNT = 3;
+
+/** 做好的料理；bites 是被咬了幾口 */
+export function DishArt({
+  id,
+  items,
+  bites = 0,
+  lit = [],
+  blown = [],
+  animate = true,
+}: {
+  id: DishId;
+  items: Placed[];
+  bites?: number;
+  lit?: number[];
+  blown?: number[];
+  animate?: boolean;
+}) {
+  const maskId = useId();
+  return (
+    <>
+      {/* 披薩咬掉的地方露出底下的木板 */}
+      {bites > 0 && id === "pizza" && (
+        <>
+          <circle cx={100} cy={100} r={96} fill="#D7A86E" />
+          <circle cx={100} cy={100} r={92} fill="#E3B57F" />
+        </>
+      )}
+      {bites > 0 && (
+        <mask id={maskId} maskUnits="userSpaceOnUse" x={-40} y={-60} width={280} height={320}>
+          <rect x={-40} y={-60} width={280} height={320} fill="#fff" />
+          {BITES[id].slice(0, bites).map(([x, y, r]) => (
+            <g key={`${x},${y}`} fill="#000">
+              <circle cx={x} cy={y} r={r} />
+              {/* 一圈小圓：咬痕是一齒一齒的 */}
+              {[0, 1, 2, 3, 4, 5].map((i) => (
+                <circle key={i} cx={x + Math.cos((i * Math.PI) / 3) * r * 0.8} cy={y + Math.sin((i * Math.PI) / 3) * r * 0.8} r={r * 0.38} />
+              ))}
+            </g>
+          ))}
+        </mask>
+      )}
+      <g mask={bites > 0 ? `url(#${maskId})` : undefined}>
+        <DishBase id={id} />
+        {drawOrder(items).map((p) => (
+          <PlacedArt key={p.key} p={p} lit={lit.includes(p.key)} blown={blown.includes(p.key)} animate={animate} />
+        ))}
+      </g>
+    </>
+  );
+}
+
 // ---------- 料理上的配料 ----------
 
-export function PlacedArt({
+function PlacedArt({
   p,
   lit = false,
   blown = false,
   animate = true,
-  onBlow,
 }: {
   p: Placed;
   lit?: boolean;
   blown?: boolean;
   animate?: boolean;
-  onBlow?: () => void;
 }) {
   return (
     <g
       transform={`translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) rotate(${p.rot.toFixed(0)}) scale(${p.scale.toFixed(2)})`}
-      onPointerDown={lit ? onBlow : undefined}
-      style={lit ? { cursor: "pointer" } : undefined}
     >
       <g className={animate ? "kitchen-drop" : undefined}>
         <ToppingArt id={p.topping} lit={lit} />

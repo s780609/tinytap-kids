@@ -102,6 +102,8 @@ function pickAvoiding(pool: number[], recent: number[], rand: () => number): num
 
 /** 最近幾隻不要重複出現 */
 export const RECENT = 6;
+/** 還有沒見過的動物時，直接從裡面挑的機率 */
+export const UNSEEN_CHANCE = 0.6;
 /** 恐龍蛋出現的機率 */
 export const DINO_CHANCE = 0.22;
 
@@ -129,13 +131,17 @@ export interface NewEggOptions {
   avoidStyles?: number[];
   /** 旁邊的蛋裡面已經有的（同一窩不要孵出一樣的） */
   inNest?: number[];
+  /** 還沒孵出來過的動物：比較容易孵到，圖鑑才會一直有新朋友 */
+  unseen?: number[];
   /** 指定是哪種蛋（不給就隨機） */
   kind?: EggKind;
 }
 
 export function newEgg(round: number, o: NewEggOptions, rand: () => number = Math.random): EggState {
   const kind = o.kind ?? pickEggKind(o.sinceGold, rand);
-  const pool = kind === "dino" ? DINO_POOL : ANIMAL_POOL;
+  const all = kind === "dino" ? DINO_POOL : ANIMAL_POOL;
+  const unseen = all.filter((i) => o.unseen?.includes(i) && !o.inNest?.includes(i));
+  const pool = unseen.length > 0 && rand() < UNSEEN_CHANCE ? unseen : all;
   // 恐龍只有幾隻，只避開上一隻
   const recent = [...o.history.slice(kind === "dino" ? -1 : -RECENT), ...(o.inNest ?? [])];
   const styles = EGG_STYLES.map((_, i) => i);
@@ -173,13 +179,16 @@ export function applyTap(s: EggState): EggState {
   return s;
 }
 
-/** 拍到空白的地方：離 x 最近、還沒孵出來的那顆蛋（都孵出來了回傳 -1） */
-export function nearestEgg(eggs: (EggState | null)[], centers: number[], x: number): number {
+/**
+ * 拍到空白的地方：離手指最近、還沒孵出來的那顆蛋（都孵出來了回傳 -1）。
+ * 蛋排成一排時只比左右；排成三角形時連高度一起給。
+ */
+export function nearestEgg(eggs: (EggState | null)[], xs: number[], x: number, ys: number[] = [], y = 0): number {
   let best = -1;
   let bestDist = Infinity;
   eggs.forEach((e, i) => {
     if (!e || e.hatched) return;
-    const d = Math.abs(centers[i] - x);
+    const d = Math.hypot(xs[i] - x, (ys[i] ?? y) - y);
     if (d < bestDist) {
       best = i;
       bestDist = d;

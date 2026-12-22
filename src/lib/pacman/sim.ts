@@ -226,7 +226,8 @@ function startBonus(s: GameState, events: GameEvent[]): void {
   events.push({ type: "bonusStart" });
 }
 
-export function createGame(cfg: DifficultyConfig, seed: number): GameState {
+/** level：從第幾關開始（1 起算），分數一律從 0 算 */
+export function createGame(cfg: DifficultyConfig, seed: number, level = 1): GameState {
   const s = {
     cfg,
     score: 0,
@@ -237,7 +238,7 @@ export function createGame(cfg: DifficultyConfig, seed: number): GameState {
     bonus: false,
     bonusTicks: 0,
   } as GameState;
-  startLevel(s, 1);
+  startLevel(s, Math.max(1, Math.floor(level)));
   s.phaseTicks = READY_START_TICKS;
   return s;
 }
@@ -255,6 +256,28 @@ export function ghostPos(g: Ghost): { x: number; y: number } {
 /** 最靠近的格子 */
 export function tileOf(m: Mover): Tile {
   return m.t < 0.5 ? { col: m.col, row: m.row } : { col: wrapCol(m.col + DX[m.dir]), row: m.row + DY[m.dir] };
+}
+
+/**
+ * 先按好的方向會在哪個路口轉彎：沿著現在的方向往前找第一個轉得過去的路口。
+ * 沒有預約（同方向、回頭）或前面撞牆都轉不過去時回傳 null。
+ */
+export function plannedTurn(s: GameState): (Tile & { dir: Dir }) | null {
+  const { pac: p, want, maze: m } = s;
+  if (want === null || want === p.dir || want === opposite(p.dir)) return null;
+  let col = p.col;
+  let row = p.row;
+  if (p.t > 0) {
+    col = wrapCol(col + DX[p.dir]);
+    row += DY[p.dir];
+  }
+  for (let i = 0; i < COLS + ROWS; i++) {
+    if (isOpen(m, col + DX[want], row + DY[want])) return { col, row, dir: want };
+    if (!isOpen(m, col + DX[p.dir], row + DY[p.dir])) return null;
+    col = wrapCol(col + DX[p.dir]);
+    row += DY[p.dir];
+  }
+  return null;
 }
 
 function reverseMover(m: Mover): void {

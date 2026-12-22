@@ -155,11 +155,4 @@ export function paintCover(ctx: Ctx, kind: CoverKind, w: number, h: number): voi
   ctx.globalCompositeOperation = "source-over";
   ctx.clearRect(0, 0, w, h);
   PAINTERS[kind](ctx, w, h);
-  // 中間一隻揮手的手，告訴寶寶可以擦（不用讀字）
-  ctx.globalAlpha = 0.55;
-  ctx.font = `${Math.round(Math.min(w, h) * 0.16)}px sans-serif`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText("👋", w / 2, h / 2);
-  ctx.globalAlpha = 1;
 }

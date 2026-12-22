@@ -68,6 +68,7 @@ function Countdown({ minutes, onStop }: { minutes: number; onStop: () => void })
             <span className="text-lg font-black">+{EXTEND_MINUTES}</span>
           </HoldButton>
         </div>
+        <p className="mt-4 text-sm font-bold opacity-70">大人按住 +{EXTEND_MINUTES}，可以再玩 {EXTEND_MINUTES} 分鐘</p>
       </div>
     </div>
   );

@@ -1,11 +1,11 @@
 /**
  * 小小廚房「客人點餐」的動物客人：小熊、小兔、小貓、小豬（100×100 的 SVG）。
- * mood = "happy" 時瞇眼大笑、臉紅紅；"wait" 是等餐時的樣子。
+ * mood = "happy" 時瞇眼大笑、臉紅紅；"wait" 是等餐時的樣子；"open" 張大嘴巴準備咬。
  */
 
 import type { CustomerId } from "@/lib/kitchen/kitchen";
 
-type Mood = "wait" | "happy";
+export type Mood = "wait" | "happy" | "open";
 
 interface Look {
   face: string;
@@ -74,11 +74,33 @@ const LOOKS: Record<CustomerId, Look> = {
 };
 
 export function CustomerFace({ id, mood }: { id: CustomerId; mood: Mood }) {
+  return (
+    <svg viewBox="0 0 100 100" className="block w-full h-full" aria-hidden>
+      <Face id={id} mood={mood} />
+    </svg>
+  );
+}
+
+/** 坐在桌子後面、圍著餐巾等著吃的客人 */
+export function CustomerSeat({ id, mood }: { id: CustomerId; mood: Mood }) {
+  const look = LOOKS[id];
+  const line = id === "rabbit" ? "#E0E0E0" : "none";
+  return (
+    <svg viewBox="-20 -8 140 150" className="block w-full h-full overflow-visible" aria-hidden>
+      <path d="M8 200 C4 118 24 84 50 84 C76 84 96 118 92 200Z" fill={look.face} stroke={line} strokeWidth={1.5} />
+      <path d="M20 90 Q50 104 80 90 L68 122 Q50 140 32 122Z" fill="#fff" stroke="#E4E8F2" strokeWidth={1.5} strokeLinejoin="round" />
+      <path d="M28 106 Q50 118 72 106 M32 117 Q50 130 68 117" stroke="#FF8FB1" strokeWidth={3} fill="none" />
+      <Face id={id} mood={mood} />
+    </svg>
+  );
+}
+
+function Face({ id, mood }: { id: CustomerId; mood: Mood }) {
   const look = LOOKS[id];
   const happy = mood === "happy";
   const mouthY = id === "pig" ? 76 : 72;
   return (
-    <svg viewBox="0 0 100 100" className="block w-full h-full" aria-hidden>
+    <>
       {look.ears(look.face, look.inner)}
       <ellipse cx={50} cy={56} rx={38} ry={35} fill={look.face} stroke={id === "rabbit" ? "#E0E0E0" : "none"} strokeWidth={1.5} />
       {look.muzzle}
@@ -96,7 +118,9 @@ export function CustomerFace({ id, mood }: { id: CustomerId; mood: Mood }) {
         </>
       )}
       {id !== "pig" && <ellipse cx={50} cy={60} rx={5} ry={3.6} fill={id === "bear" ? "#4E342E" : "#EC407A"} />}
-      {happy ? (
+      {mood === "open" ? (
+        <ellipse cx={50} cy={mouthY + 5} rx={13} ry={12} fill="#C62828" stroke="#3E2723" strokeWidth={2} />
+      ) : happy ? (
         <path d={`M38 ${mouthY - 4} Q50 ${mouthY + 12} 62 ${mouthY - 4}Z`} fill="#C62828" stroke="#3E2723" strokeWidth={2} strokeLinejoin="round" />
       ) : (
         <path d={`M43 ${mouthY - 3} Q50 ${mouthY + 3} 57 ${mouthY - 3}`} stroke="#3E2723" strokeWidth={2.5} fill="none" strokeLinecap="round" />
@@ -109,7 +133,7 @@ export function CustomerFace({ id, mood }: { id: CustomerId; mood: Mood }) {
           <path d="M86 58 L70 61 M86 66 L70 64" />
         </g>
       )}
-    </svg>
+    </>
   );
 }
 

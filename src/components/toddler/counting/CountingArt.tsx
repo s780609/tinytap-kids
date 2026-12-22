@@ -1,10 +1,9 @@
 /**
- * 數一數的圖：水果沿用共用的 SVG，其他可以數的東西（星星、小魚、小鴨…）畫在這裡，
- * 都是 100×100 的座標，外層給多大就畫多大。另外還有貼紙外框與小圖示。
+ * 數一數的圖：可以數的東西（水果、星星、小魚、小鴨…）都是 100×100 的座標，盡量畫滿整格，
+ * 外層給多大就畫多大。另外還有貼紙外框與盤子。
  */
 
 import type { ReactNode } from "react";
-import { AppleSvg, BananaSvg, GrapeSvg, OrangeSvg, StrawberrySvg } from "@/components/svg/fruits";
 import type { KindId } from "@/lib/counting/counting";
 
 function starPoints(cx: number, cy: number, outer: number, inner: number): string {
@@ -123,7 +122,106 @@ function Cookie() {
   );
 }
 
-const DRAWN: Partial<Record<KindId, () => ReactNode>> = {
+function Apple() {
+  return (
+    <>
+      <path d="M50 24 Q49 12 56 5" stroke="#7A5136" strokeWidth={6} fill="none" strokeLinecap="round" />
+      <path d="M56 17 Q64 3 82 8 Q76 23 56 17Z" fill="#5DBB63" />
+      <path d="M50 25 C38 14 7 19 9 52 C10 77 27 96 40 95 C45 95 47 92 50 92 C53 92 55 95 60 95 C73 96 90 77 91 52 C93 19 62 14 50 25Z" fill="#F2545B" />
+      <path d="M91 52 C90 77 73 96 60 95 C55 95 53 92 50 92 C66 90 78 72 78 48 C78 36 76 27 72 20 C84 22 92 34 91 52Z" fill="#D8414B" />
+      <ellipse cx={29} cy={42} rx={8} ry={13} fill="#fff" opacity={0.45} transform="rotate(18 29 42)" />
+    </>
+  );
+}
+
+function Banana() {
+  return (
+    <>
+      <path d="M72 6 L84 4 L85 18 C99 50 74 90 26 92 C16 92 10 88 9 81 C38 78 66 54 74 20Z" fill="#FFD54A" />
+      <path d="M85 18 C99 50 74 90 26 92 C16 92 10 88 9 81 C56 86 82 56 80 12 L84 12Z" fill="#F4B929" />
+      <path d="M72 6 L84 4 L85 15 L74 17Z" fill="#8A6A3B" />
+      <path d="M9 81 Q10 90 20 92 L22 80Z" fill="#8A6A3B" />
+      <path d="M68 42 Q58 62 38 73" stroke="#fff" strokeWidth={5} opacity={0.5} fill="none" strokeLinecap="round" />
+    </>
+  );
+}
+
+const GRAPES = [
+  [30, 36],
+  [50, 34],
+  [70, 36],
+  [22, 54],
+  [40, 54],
+  [60, 54],
+  [78, 54],
+  [31, 71],
+  [50, 72],
+  [69, 71],
+  [41, 86],
+  [59, 86],
+];
+
+function Grape() {
+  return (
+    <>
+      <path d="M50 28 Q50 14 46 5" stroke="#7A5136" strokeWidth={6} fill="none" strokeLinecap="round" />
+      <path d="M52 20 Q62 3 84 12 Q78 28 52 20Z" fill="#5DBB63" />
+      {GRAPES.map(([x, y], i) => (
+        <g key={`${x},${y}`}>
+          <circle cx={x} cy={y} r={12.5} fill={i % 2 ? "#8465E8" : "#7353DB"} />
+          <circle cx={x - 4} cy={y - 4} r={3.2} fill="#fff" opacity={0.45} />
+        </g>
+      ))}
+    </>
+  );
+}
+
+function Orange() {
+  return (
+    <>
+      <circle cx={50} cy={54} r={42} fill="#FF9A3D" />
+      <path d="M78 23 A42 42 0 0 1 32 92 A46 46 0 0 0 78 23Z" fill="#EE7F1F" />
+      <path d="M50 17 Q58 0 80 7 Q74 25 50 17Z" fill="#5DBB63" />
+      <circle cx={50} cy={17} r={4.5} fill="#7A5136" />
+      {[
+        [40, 66],
+        [58, 72],
+        [62, 50],
+        [46, 46],
+      ].map(([x, y]) => (
+        <circle key={x} cx={x} cy={y} r={2.2} fill="#D96F14" opacity={0.6} />
+      ))}
+      <ellipse cx={28} cy={42} rx={7} ry={12} fill="#fff" opacity={0.45} transform="rotate(28 28 42)" />
+    </>
+  );
+}
+
+function Strawberry() {
+  return (
+    <>
+      <path d="M50 22 C80 12 98 32 88 57 C81 76 62 97 50 97 C38 97 19 76 12 57 C2 32 20 12 50 22Z" fill="#F2545B" />
+      <path d="M88 57 C81 76 62 97 50 97 C62 86 76 62 74 19 C90 20 96 38 88 57Z" fill="#D8414B" />
+      <path d="M50 30 Q42 38 32 31 Q22 34 18 22 Q28 14 40 18 Q42 8 50 3 Q58 8 60 18 Q72 14 82 22 Q78 34 68 31 Q58 38 50 30Z" fill="#5DBB63" />
+      {[
+        [30, 48],
+        [50, 47],
+        [70, 48],
+        [38, 62],
+        [60, 63],
+        [49, 78],
+      ].map(([x, y]) => (
+        <ellipse key={x} cx={x} cy={y} rx={2.6} ry={3.6} fill="#FFE08A" />
+      ))}
+    </>
+  );
+}
+
+const ART: Record<KindId, () => ReactNode> = {
+  apple: Apple,
+  banana: Banana,
+  grape: Grape,
+  orange: Orange,
+  strawberry: Strawberry,
   star: Star,
   fish: Fish,
   duck: Duck,
@@ -133,27 +231,14 @@ const DRAWN: Partial<Record<KindId, () => ReactNode>> = {
   cookie: Cookie,
 };
 
-const FRUIT: Partial<Record<KindId, (props: { size?: number }) => ReactNode>> = {
-  apple: AppleSvg,
-  banana: BananaSvg,
-  grape: GrapeSvg,
-  orange: OrangeSvg,
-  strawberry: StrawberrySvg,
-};
-
 /** 一個可以數的東西，填滿外層的框 */
 export function KindArt({ id }: { id: KindId }) {
-  const Drawn = DRAWN[id];
-  if (Drawn) {
-    return (
-      <svg viewBox="0 0 100 100" className="block w-full h-full" aria-hidden>
-        <Drawn />
-      </svg>
-    );
-  }
-  const Fruit = FRUIT[id];
-  // 共用的水果圖用 width／height 屬性定大小，這裡用 CSS 蓋過去
-  return <span className="block w-full h-full [&>svg]:block [&>svg]:w-full [&>svg]:h-full">{Fruit && <Fruit />}</span>;
+  const Art = ART[id];
+  return (
+    <svg viewBox="0 0 100 100" className="block w-full h-full" aria-hidden>
+      <Art />
+    </svg>
+  );
 }
 
 /** 花邊圓形貼紙；還沒拿到的時候只有灰色的輪廓 */
@@ -181,45 +266,13 @@ export function Sticker({ id, color, earned }: { id: KindId; color: string; earn
   );
 }
 
-export function StarIcon({ filled = true }: { filled?: boolean }) {
-  return (
-    <svg viewBox="0 0 100 100" className="block w-full h-full" aria-hidden>
-      <polygon
-        points={starPoints(50, 53, 44, 19)}
-        fill={filled ? "#FFD54F" : "#fff"}
-        stroke={filled ? "#FFB300" : "#D7CCC8"}
-        strokeWidth={6}
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-export function SpeakerIcon() {
-  return (
-    <svg viewBox="0 0 24 24" className="block w-full h-full" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z" fill="currentColor" />
-      <path d="M15.5 9.5a3.5 3.5 0 0 1 0 5M18 7a7 7 0 0 1 0 10" />
-    </svg>
-  );
-}
-
-/** 關卡圖示：九宮格 */
-export function GridIcon() {
-  return (
-    <svg viewBox="0 0 24 24" className="block w-full h-full" fill="currentColor" aria-hidden>
-      {[3, 10, 17].map((y) => [3, 10, 17].map((x) => <rect key={`${x},${y}`} x={x} y={y} width={4.6} height={4.6} rx={1.4} />))}
-    </svg>
-  );
-}
-
-/** 「拿幾個」的盤子 */
+/** 「拿幾個」的盤子：從上面往下看，大小跟著外層 */
 export function PlateArt() {
   return (
-    <svg viewBox="0 0 200 40" preserveAspectRatio="none" className="block w-full h-full" aria-hidden>
-      <ellipse cx={100} cy={24} rx={98} ry={15} fill="#000" opacity={0.08} />
-      <ellipse cx={100} cy={20} rx={98} ry={16} fill="#fff" stroke="#E0E0E0" strokeWidth={2} />
-      <ellipse cx={100} cy={19} rx={74} ry={9} fill="none" stroke="#EEEEEE" strokeWidth={2} />
+    <svg viewBox="0 0 200 200" preserveAspectRatio="none" className="absolute inset-[3%] h-[94%] w-[94%]" aria-hidden>
+      <ellipse cx={100} cy={104} rx={97} ry={95} fill="#24305E" opacity={0.14} />
+      <ellipse cx={100} cy={99} rx={97} ry={95} fill="#fff" stroke="#CBD3E6" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+      <ellipse cx={100} cy={99} rx={82} ry={79} fill="#F3F6FC" stroke="#DDE4F2" strokeWidth={3} vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }

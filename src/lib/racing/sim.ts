@@ -12,6 +12,7 @@ import {
   CAR_MARGIN,
   CAR_SIZE,
   COUNTDOWN_TICKS,
+  DRAG_LERP,
   ENDING_TICKS,
   HIT_GRACE_TICKS,
   HOLD_REPEAT_TICKS,
@@ -117,7 +118,8 @@ function steer(s: RaceState, input: RaceInput): void {
     s.targetX = nextLaneX(s.targetX, input.steer);
   }
   const slipping = s.slipTicks > 0;
-  s.carX += (s.targetX - s.carX) * (slipping ? STEER_LERP * 0.3 : STEER_LERP);
+  const follow = input.targetX !== null ? DRAG_LERP : STEER_LERP;
+  s.carX += (s.targetX - s.carX) * (slipping ? STEER_LERP * 0.3 : follow);
   if (slipping) s.carX += s.slipDir * 0.0022;
   s.carX = clamp(s.carX, CAR_MARGIN, 1 - CAR_MARGIN);
 }

@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Icon, type IconName } from "@/components/ui/icons";
 import { audioManager } from "@/lib/audio/AudioManager";
 import { useSettings } from "@/lib/settings/SettingsContext";
+import { buzz } from "@/lib/utils/haptics";
 import {
   CATCH_TYPES,
   REEL_TURNS_NEEDED,
@@ -26,7 +28,7 @@ import {
   taskWantsBig,
   type FishingTask,
 } from "@/lib/fishing/fishingTasks";
-import { computeLayout, junkSlot, toPond, type PondLayout } from "@/lib/fishing/layout";
+import { computeLayout, junkSlot, reelLift, toPond, type PondLayout } from "@/lib/fishing/layout";
 import {
   castHook,
   changeFish,
@@ -61,15 +63,16 @@ import {
 } from "@/lib/fishing/effects";
 import Aquarium from "./fishing/Aquarium";
 import BaitDialog from "./fishing/BaitDialog";
-import { BaitIcon, preloadBaitArt } from "./fishing/BaitIcon";
+import { preloadBaitArt } from "./fishing/BaitIcon";
 import BucketDialog, { type BucketFish } from "./fishing/BucketDialog";
 import { CatchIcon, preloadCatchArt } from "./fishing/CatchIcon";
 import ChoicePanel, { type Choice } from "./fishing/ChoicePanel";
 import FishDexDialog from "./fishing/FishDexDialog";
 import JunkPile, { type JunkItem } from "./fishing/JunkPile";
 import Reel from "./fishing/Reel";
+import Shore from "./fishing/Shore";
 import StreakMeter from "./fishing/StreakMeter";
-import TaskCard from "./fishing/TaskCard";
+import TopBar from "./fishing/TopBar";
 import { drawScene, type PondView } from "./fishing/drawScene";
 import { dexStore, progressStore } from "./fishing/stores";
 
@@ -77,8 +80,8 @@ type Dialog = "none" | "bucket" | "dex" | "aquarium" | "bait";
 
 /** 開場隨機 6～9 隻，之後每隔幾秒輪替 */
 const initialCount = () => 6 + Math.floor(Math.random() * 4);
-/** 點魚時的判定半徑（px） */
-const POKE_RADIUS = 40;
+/** 點魚時的判定半徑（px，還會乘上魚放大的倍率） */
+const POKE_RADIUS = 34;
 /** 任務完成後隔多久出下一個（毫秒） */
 const NEXT_TASK_DELAY = 2600;
 /** 釣上來後沒選「收下 / 丟回去」，幾毫秒後自動收下 */
@@ -88,9 +91,15 @@ const AUTO_KEEP_MS = 6000;
 const pondX = (l: PondLayout, x: number) => l.pond.x + x * l.pond.w;
 const pondY = (l: PondLayout, y: number) => l.pond.y + y * l.pond.h;
 
-const vibrate = (pattern: number | number[]) => {
-  if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate(pattern);
-};
+/** 每轉這麼多度冒一次水花，收線時看得出魚一路被拉過來 */
+const WAKE_EVERY = 100;
+
+interface Message {
+  text: string;
+  /** 左邊的小圖：某一種獵物，或介面圖示 */
+  kind?: CatchKind;
+  icon?: IconName;
+}
 
 export default function FishingGame() {
   const { settings } = useSettings();
@@ -118,7 +127,7 @@ export default function FishingGame() {
   /** 釣上來、等小朋友決定要不要留下的那隻 */
   const [choice, setChoice] = useState<Choice | null>(null);
   const [layout, setLayout] = useState<PondLayout | null>(null);
-  const [message, setMessage] = useState<{ text: string; icon?: CatchKind } | null>({ text: "點一下池塘就能丟竿 🎣" });
+  const [message, setMessage] = useState<Message | null>({ text: "點一下水面就能丟竿" });
 
   // 每一格都在變的東西放在 ref，不經過 React
   const simRef = useRef<PondSim | null>(null);
@@ -139,6 +148,8 @@ export default function FishingGame() {
     flyX: 0,
     flyY: 0,
     bait: "worm",
+    lift: 0,
+    idleFor: 0,
   });
   const eventsRef = useRef<PondEvent[]>([]);
   const msgTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -150,9 +161,10 @@ export default function FishingGame() {
   /** 用磁鐵餌時，垃圾在竿尖就湊滿連續獎勵，等落到草地宣布時再說 */
   const pendingLuckyRef = useRef(0);
   const tapReelRef = useRef(settings.fishingTapReel);
+  const wakeRef = useRef(0);
 
-  const showMessage = useCallback((text: string, ms = 1800, icon?: CatchKind) => {
-    setMessage({ text, icon });
+  const showMessage = useCallback((text: string, ms = 1800, art: Omit<Message, "text"> = {}) => {
+    setMessage({ text, ...art });
     if (msgTimerRef.current) clearTimeout(msgTimerRef.current);
     msgTimerRef.current = setTimeout(() => setMessage(null), ms);
   }, []);
@@ -237,7 +249,14 @@ export default function FishingGame() {
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     dprRef.current = dpr;
-    const next = computeLayout(w, h);
+    // 瀏海和手勢列的寬度用 padding 量（canvas 是絕對定位，不受影響）
+    const pad = getComputedStyle(wrapper);
+    const next = computeLayout(w, h, {
+      top: parseFloat(pad.paddingTop) || 0,
+      right: parseFloat(pad.paddingRight) || 0,
+      bottom: parseFloat(pad.paddingBottom) || 0,
+      left: parseFloat(pad.paddingLeft) || 0,
+    });
     layoutRef.current = next;
     const env = envRef.current;
     env.tipX = (next.rodTip.x - next.pond.x) / next.pond.w;
@@ -272,13 +291,16 @@ export default function FishingGame() {
       const effects = viewRef.current.effects;
       let msg: string;
       let say: string;
+      let icon: IconName | undefined;
       let isRecord = false;
       let completed = false;
       if (type.isJunk) {
-        msg = `撿到${type.label}！拖到回收桶 ♻️`;
+        msg = `撿到${type.label}！拖到回收桶`;
         say = `撿到${type.label}`;
         audioManager.bubble();
+        buzz();
       } else {
+        buzz("success");
         const word = sizeWord(sizeClass(type.kind, cm));
         msg = `釣到${word}${type.label}了！`;
         say = `是${word}${type.label}！`;
@@ -288,32 +310,38 @@ export default function FishingGame() {
         dexStore.set(upd.dex);
         isRecord = upd.isRecord;
         if (upd.isRecord && cm !== undefined) {
-          msg = `新紀錄！${type.label} ${sizeText(cm)} 🏆`;
+          msg = `新紀錄！${type.label} ${sizeText(cm)}`;
+          icon = "trophy";
           say += "新紀錄！";
         }
         if (upd.newMedal) {
-          msg = `好大的${type.label}！拿到大魚獎章 🏅`;
+          msg = `好大的${type.label}！拿到大魚獎章`;
+          icon = "trophy";
           setDexBounce((n) => n + 1);
           effects.push(...confetti(l.w, 40));
         }
         if (upd.isNew) {
           msg = `新發現！${type.label}放進圖鑑了`;
+          icon = "book";
           setDexBounce((n) => n + 1);
           audioManager.chime();
         }
         if (type.kind === "treasure") {
-          msg = "撿到寶箱！打開看看裡面有什麼 🔓";
+          msg = "撿到寶箱！打開看看裡面有什麼";
           say = "哇！是寶箱！";
+          icon = undefined;
           effects.push(...confetti(l.w, 70));
         } else if (type.isRare) {
-          msg = `哇！稀有的${type.label}！🌟`;
+          msg = `哇！稀有的${type.label}！`;
           say = `哇！是${type.label}！`;
+          icon = undefined;
           effects.push(...confetti(l.w, 70));
           audioManager.chime();
         }
         completed = upd.justCompleted;
         if (upd.justCompleted) {
-          msg = "圖鑑全部收集完成！你是釣魚高手 🏆";
+          msg = "圖鑑全部收集完成！你是釣魚高手";
+          icon = "trophy";
           say += "圖鑑全部收集完成了！";
           effects.push(...confetti(l.w, 140));
           audioManager.playFile("/sounds/feedback/clap.mp3");
@@ -332,8 +360,8 @@ export default function FishingGame() {
         if (!completed) {
           msg =
             lucky.kind === "treasure"
-              ? `連續釣到 ${luckyStreak} 次！池底多了一個寶箱 🌈`
-              : `連續釣到 ${luckyStreak} 次！${label}游進來了 🌈`;
+              ? `連續釣到 ${luckyStreak} 次！池底多了一個寶箱`
+              : `連續釣到 ${luckyStreak} 次！${label}游進來了`;
           say += `連續釣到${luckyStreak}次！`;
         }
       }
@@ -350,7 +378,8 @@ export default function FishingGame() {
             const stars = before.stars + 1;
             progressStore.set({ ...before, stars });
             const unlocked = newlyUnlocked(before.stars, stars);
-            msg = `任務完成！${taskText(nt)}，拿到一顆星星 ⭐`;
+            msg = "任務完成！拿到一顆星星";
+            icon = "check";
             say += "任務完成！";
             effects.push(...confetti(l.w, 50));
             audioManager.playFile("/sounds/feedback/clap.mp3");
@@ -365,10 +394,10 @@ export default function FishingGame() {
                 const bait = unlocked[unlocked.length - 1];
                 setBaitBounce((n) => n + 1);
                 audioManager.chime();
-                showMessage(`拿到新的餌：${bait.label}！點餌盒換換看 🎁`, 3600);
+                showMessage(`拿到新的餌：${bait.label}！點餌盒換換看`, 3600);
                 audioManager.speak(`拿到新的餌，${bait.label}。${bait.hint}`);
               } else {
-                showMessage(`新任務：${taskText(next)} 🎯`, 2500);
+                showMessage(`新任務：${taskText(next)}`, 2500);
                 audioManager.speak(taskText(next));
               }
             }, NEXT_TASK_DELAY);
@@ -376,7 +405,7 @@ export default function FishingGame() {
         }
       }
 
-      showMessage(msg, 2400, type.kind);
+      showMessage(msg, 2400, icon ? { icon } : { kind: type.kind });
       audioManager.speak(say);
       return isRecord;
     },
@@ -395,6 +424,8 @@ export default function FishingGame() {
     const effects = viewRef.current.effects;
     const hx = pondX(l, sim.hook.x);
     const hy = pondY(l, sim.hook.y);
+    // 魚放大了，水花也要跟著大
+    const k = l.fishScale;
     for (let i = 0; i < events.length; i++) {
       const ev = events[i];
       if (ev.type === "sparkle") {
@@ -402,28 +433,29 @@ export default function FishingGame() {
         continue;
       }
       if (ev.type === "landed") {
-        effects.push(...splash(hx, hy, 0.7));
+        effects.push(...splash(hx, hy, 0.7 * k));
         audioManager.bubble();
         setPhase("waiting");
         continue;
       }
       const type = getCatchType(ev.swimmer.kind);
       if (ev.type === "interest") {
-        effects.push(...hearts(pondX(l, ev.swimmer.x), pondY(l, ev.swimmer.y) - 22));
+        effects.push(...hearts(pondX(l, ev.swimmer.x), pondY(l, ev.swimmer.y) - 26 * k, 2));
       } else if (ev.type === "bite") {
         setReelNeeded(type.reelTurns);
         setTurns(0);
         setPhase("hooked");
         // 浮標被拉下去、濺起水花、跳出「！」、手機震一下
-        effects.push(...splash(hx, hy, 1.2), exclaim(hx, hy - 56));
+        effects.push(...splash(hx, hy, 1.6 * k), ...bubbles(hx, hy, 8), exclaim(hx, hy - 62 * k, 62 * k));
+        wakeRef.current = 0;
         if (type.reaction === "ink") effects.push(...inkCloud(hx, hy));
         if (type.reaction === "strong") {
-          vibrate([120, 60, 180]);
-          showMessage(`好大的力氣！要轉 ${type.reelTurns} 圈 💪`, 3200);
+          buzz([120, 60, 180]);
+          showMessage(`好大的力氣！要轉 ${type.reelTurns} 圈`, 3200, { icon: "redo" });
         } else {
-          vibrate(150);
-          const how = tapReelRef.current ? "轉轉或點點輪子" : "手指在輪子上畫圈圈";
-          showMessage(`上鉤了！${how} 🔄`, 3000);
+          buzz([90, 50, 90]);
+          const how = tapReelRef.current ? "轉轉或點點輪子" : "在輪子上畫圈圈";
+          showMessage(`上鉤了！${how}`, 3000, { icon: "redo" });
         }
         audioManager.pop();
         audioManager.ding();
@@ -431,9 +463,9 @@ export default function FishingGame() {
         // 每捲完一圈：魚掙扎一下
         setTurns(sim.reelTurns);
         audioManager.pop();
-        effects.push(...splash(hx, hy, 0.5));
-        if (type.reaction === "strong") vibrate(60);
-        else if (type.reaction === "ink") effects.push(...inkCloud(hx, hy).slice(0, 3));
+        effects.push(...splash(hx, hy, 0.9 * k));
+        buzz(type.reaction === "strong" ? "bump" : "tap");
+        if (type.reaction === "ink") effects.push(...inkCloud(hx, hy).slice(0, 3));
       } else if (ev.type === "reeled") {
         setPhase("landing");
         audioManager.ding();
@@ -464,16 +496,16 @@ export default function FishingGame() {
           const fish: BucketFish = { id: idRef.current++, kind: type.kind, cm: ev.swimmer.cm };
           setBucket((prev) => [...prev, fish]);
           audioManager.pop();
-          showMessage("放進水桶囉", 1400, type.kind);
+          showMessage("放進水桶囉", 1400, { kind: type.kind });
         }
         setTurns(0);
         setPhase("idle");
       } else if (ev.type === "returned") {
         const x = pondX(l, ev.swimmer.x);
         const y = pondY(l, ev.swimmer.y);
-        effects.push(...splash(x, y, 1.2), ...bubbles(x, y, 6));
+        effects.push(...splash(x, y, 1.4 * k), ...bubbles(x, y, 6));
         audioManager.bubble();
-        showMessage(`掰掰${type.label}！游回去囉 👋`, 2000);
+        showMessage(`掰掰${type.label}！游回去囉`, 2000, { kind: type.kind });
         audioManager.speak(`掰掰，${type.label}`);
         setTurns(0);
         setPhase("idle");
@@ -489,7 +521,8 @@ export default function FishingGame() {
     if (!l || !sim) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
+    // 收線時畫面往上移，要加回來才是池塘裡的位置
+    const py = e.clientY - rect.top + viewRef.current.lift;
     // 只有點在池塘裡才有反應
     const at = toPond(l, px, py);
     if (!at) return;
@@ -499,7 +532,7 @@ export default function FishingGame() {
       sim.swimmers.filter((s) => s !== sim.attracted && s !== sim.hooked),
       at.x,
       at.y,
-      POKE_RADIUS / l.pond.h,
+      (POKE_RADIUS * l.fishScale) / l.pond.h,
       l.pond.w / l.pond.h
     );
     if (poked && pokeSwimmer(poked)) {
@@ -510,6 +543,7 @@ export default function FishingGame() {
     }
 
     if (castHook(sim, at.x, at.y, envRef.current)) {
+      viewRef.current.idleFor = 0;
       setTurns(0);
       setMessage(null);
       setPhase("casting");
@@ -523,6 +557,14 @@ export default function FishingGame() {
       const sim = simRef.current;
       if (!sim) return 0;
       reelTo(sim, delta === "tap" ? tapReel(sim.reelAccum) : sim.reelAccum + delta, eventsRef.current);
+      const l = layoutRef.current;
+      const wake = Math.floor(Math.abs(sim.reelAccum) / WAKE_EVERY);
+      if (l && wake > wakeRef.current) {
+        wakeRef.current = wake;
+        const x = pondX(l, sim.hook.x);
+        const y = pondY(l, sim.hook.y);
+        viewRef.current.effects.push(...splash(x, y, 0.45 * l.fishScale), ...bubbles(x, y, 2));
+      }
       handleEvents();
       return sim.reelAccum;
     },
@@ -548,20 +590,21 @@ export default function FishingGame() {
           view.flyX = slot.x;
           view.flyY = slot.y;
           keepCatch(sim);
-          showMessage(`寶箱裡是${type.label}…`, 1400, type.kind);
+          showMessage(`寶箱裡是${type.label}…`, 1400, { kind: type.kind });
           audioManager.speak(`寶箱裡是${type.label}`);
         } else {
           const isRecord = announceCatch(type, sim.hooked.cm, l);
-          showMessage(`寶箱裡是${type.label}！`, 2400, type.kind);
+          showMessage(`寶箱裡是${type.label}！`, 2400, { kind: type.kind });
           setChoice({ kind: type.kind, cm: sim.hooked.cm, isRecord });
         }
         return;
       }
       setChoice(null);
+      buzz();
       audioManager.whoosh();
       if (action === "keep") {
         view.flyX = l.bucket.x;
-        view.flyY = l.bucket.y - 30;
+        view.flyY = l.bucket.y - 10;
         keepCatch(sim);
       } else {
         throwBack(sim);
@@ -592,7 +635,7 @@ export default function FishingGame() {
     const type = getCatchType(kind);
     setDialog("none");
     audioManager.bubble();
-    showMessage(`掰掰${type.label}！游回池塘囉 👋`, 2200);
+    showMessage(`掰掰${type.label}！游回池塘囉`, 2200, { kind });
     audioManager.speak(`掰掰，${type.label}`);
   };
 
@@ -603,7 +646,8 @@ export default function FishingGame() {
       setRecycled((n) => n + 1);
       setBinBounce((n) => n + 1);
       audioManager.ding();
-      showMessage("回收好了！池塘更乾淨了 ♻️", 2000);
+      buzz("success");
+      showMessage("回收好了！池塘更乾淨了", 2000, { icon: "check" });
       audioManager.speak("回收好了");
     },
     [showMessage, updateJunkPile]
@@ -614,6 +658,7 @@ export default function FishingGame() {
     progressStore.set({ ...progressStore.get(), bait: bait.id });
     setDialog("none");
     audioManager.pop();
+    buzz();
     showMessage(`換成${bait.label}！${bait.hint}`, 2600);
     audioManager.speak(`${bait.label}。${bait.hint}`);
   };
@@ -644,6 +689,11 @@ export default function FishingGame() {
         const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
         last = now;
         const view = viewRef.current;
+        // 收線時鏡頭跟著魚往上移，釣完再慢慢放下來
+        const lift = sim.phase === "hooked" ? reelLift(l, pondY(l, sim.hook.fromY)) : 0;
+        view.lift += (lift - view.lift) * Math.min(1, dt * 6);
+        if (lift === 0 && view.lift < 0.5) view.lift = 0;
+        view.idleFor = sim.phase === "idle" ? view.idleFor + dt : 0;
         stepPond(sim, dt, envRef.current, eventsRef.current);
         handleEvents();
         // 下雨：水面上到處冒小漣漪
@@ -679,14 +729,14 @@ export default function FishingGame() {
 
   // ---------- UI ----------
   const scene = getScene(sceneId);
-  const found = dexCount(dex);
-  const landscape = layout?.landscape ?? false;
-  /** 窄螢幕：圖鑑按鈕縮成一顆方的，任務卡才放得下 */
-  const narrow = !!layout && layout.w < 400;
-  /** 任務卡夾在圖鑑按鈕和換場景按鈕中間，最寬只能這麼寬 */
-  const taskMaxWidth = layout ? Math.min(240, layout.w - 80 - (narrow ? 136 : 186) - 8) : 160;
-  /** 橫向時捲線輪出現在草地上，水桶、餌盒、垃圾先讓開 */
-  const sideHidden = landscape && phase === "hooked";
+  /** 收線時岸上的按鈕讓給捲線輪，釣上來時讓給「收下 / 放回去」 */
+  const shoreHidden = phase === "hooked" || (phase === "landing" && !layout?.landscape);
+
+  const open = (next: Dialog) => {
+    setDialog(next);
+    buzz();
+    audioManager.pop();
+  };
 
   const changeScene = () => {
     const sim = simRef.current;
@@ -704,193 +754,106 @@ export default function FishingGame() {
       const nt = newTask(sim, t.target);
       updateTask(nt);
       setTaskBounce((n) => n + 1);
-      showMessage(`${next.emoji} 變成${next.label}了！新任務：${taskText(nt)}`, 2600);
+      showMessage(`變成${next.label}了！新任務：${taskText(nt)}`, 2600);
       audioManager.speak(`${next.label}。新任務，${taskText(nt)}`);
       return;
     }
-    showMessage(`${next.emoji} 變成${next.label}了`, 1600);
+    showMessage(`變成${next.label}了`, 1600);
     audioManager.speak(next.label);
   };
 
   return (
-    <div className="fixed inset-0" style={{ touchAction: "none", background: scene.grass }}>
-      <div ref={wrapperRef} className="absolute inset-0">
-        <canvas
-          ref={canvasRef}
-          className={`absolute inset-0 w-full h-full ${phase === "idle" ? "cursor-crosshair" : ""}`}
-          onPointerDown={onCanvasPointerDown}
-        />
+    <>
+      <div className="fixed inset-0 overflow-hidden" style={{ touchAction: "none", background: scene.grass }}>
+        <div ref={wrapperRef} className="fishing-view">
+          <canvas
+            ref={canvasRef}
+            className={`absolute inset-0 w-full h-full ${phase === "idle" ? "cursor-crosshair" : ""}`}
+            onPointerDown={onCanvasPointerDown}
+            onContextMenu={(e) => e.preventDefault()}
+          />
+        </div>
+
+        {layout && (
+          <>
+            {message && (
+              <div
+                className="absolute z-30 pointer-events-none"
+                style={{ left: layout.message.x, top: layout.message.y, transform: "translateX(-50%)" }}
+              >
+                <div
+                  key={message.text}
+                  role="status"
+                  className="fishing-message animate-bounce-in"
+                  style={{ maxWidth: layout.landscape ? layout.pond.w - 84 : layout.w - 24 }}
+                >
+                  {message.kind && <CatchIcon kind={message.kind} size={34} className="shrink-0" />}
+                  {message.icon && <Icon name={message.icon} size={24} />}
+                  {message.text}
+                </div>
+              </div>
+            )}
+
+            <TopBar
+              layout={layout}
+              task={task}
+              taskKey={taskBounce}
+              stars={progress.stars}
+              scene={scene}
+              onSpeak={() => task && audioManager.speak(taskText(task))}
+              onScene={changeScene}
+            />
+
+            <Shore
+              layout={layout}
+              hidden={shoreHidden}
+              bucket={bucket}
+              bait={progress.bait}
+              baitBounce={baitBounce}
+              dexText={`${dexCount(dex)}/${DEX_TYPES.length}`}
+              dexBounce={dexBounce}
+              binRef={binRef}
+              binBounce={binBounce}
+              recycled={recycled}
+              onBucket={() => open("bucket")}
+              onBait={() => open("bait")}
+              onDex={() => open("dex")}
+            />
+            <StreakMeter streak={streak} x={layout.streak.x} y={layout.streak.y} hidden={shoreHidden} />
+            {!shoreHidden && (
+              <JunkPile
+                items={junkPile}
+                layout={layout}
+                binRef={binRef}
+                onPick={() => {
+                  buzz();
+                  audioManager.pop();
+                }}
+                onRecycle={recycleJunk}
+                onTap={() => showMessage("把垃圾拖到回收桶", 1800)}
+              />
+            )}
+
+            {/* 捲線輪：上鉤時出現，手指畫圈（連點模式也可以點） */}
+            {phase === "hooked" && (
+              <Reel
+                x={layout.reel.x}
+                y={layout.reel.y}
+                size={layout.reel.size}
+                needed={reelNeeded}
+                turns={turns}
+                tapMode={settings.fishingTapReel}
+                onSpin={onSpin}
+              />
+            )}
+
+            {/* 釣上來了：收下或放回去（沒選的話自動收下） */}
+            {choice && <ChoicePanel choice={choice} layout={layout} autoMs={AUTO_KEEP_MS} onDecide={decide} />}
+          </>
+        )}
       </div>
 
-      {/* 訊息 */}
-      {message && (
-        <div
-          className="fixed z-30 pointer-events-none"
-          style={{
-            top: landscape ? 84 : 92,
-            left: layout ? layout.centerX : "50%",
-            transform: "translateX(-50%)",
-            width: "max-content",
-            maxWidth: layout ? Math.min(layout.w - 32, landscape ? layout.pond.w : layout.w) : "92vw",
-          }}
-        >
-          <div
-            key={message.text}
-            className="bg-white/90 backdrop-blur rounded-2xl px-4 py-2 shadow-md text-lg font-black text-[#FF69B4] animate-bounce-in text-center flex items-center gap-1.5"
-          >
-            {message.icon && <CatchIcon kind={message.icon} size={32} />}
-            {message.text}
-          </div>
-        </div>
-      )}
-
-      {/* 圖鑑 */}
-      <button
-        key={`dex-${dexBounce}`}
-        type="button"
-        aria-label="打開魚類圖鑑"
-        onClick={() => {
-          setDialog("dex");
-          audioManager.pop();
-        }}
-        className={`fixed top-4 left-20 z-30 h-14 rounded-2xl bg-white/85 backdrop-blur shadow-md flex items-center justify-center active:scale-95 transition-transform select-none animate-bounce-in ${
-          narrow ? "w-14 flex-col" : "px-3 gap-1.5"
-        }`}
-      >
-        <span className={`leading-none ${narrow ? "text-2xl" : "text-3xl"}`}>📖</span>
-        <span className={`font-black text-[#4FC3F7] ${narrow ? "text-xs leading-tight" : "text-lg"}`}>
-          {found}/{DEX_TYPES.length}
-        </span>
-      </button>
-
-      {/* 任務卡：點一下再唸一次 */}
-      {task && (
-        <TaskCard
-          key={`task-${taskBounce}`}
-          task={task}
-          stars={progress.stars}
-          maxWidth={taskMaxWidth}
-          onSpeak={() => audioManager.speak(taskText(task))}
-        />
-      )}
-
-      {/* 換場景 */}
-      <button
-        type="button"
-        aria-label={`換場景，現在是${scene.label}`}
-        onClick={changeScene}
-        className="fixed top-4 right-4 z-30 w-14 h-14 rounded-full bg-white/85 backdrop-blur shadow-md text-3xl flex items-center justify-center active:scale-90 transition-transform select-none"
-      >
-        {scene.emoji}
-      </button>
-
-      {layout && (
-        <>
-          {/* 水桶（點一下看裡面有什麼） */}
-          <button
-            type="button"
-            aria-label="看看水桶裡有什麼"
-            onClick={() => {
-              setDialog("bucket");
-              audioManager.pop();
-            }}
-            className={`fixed z-20 flex flex-col items-center w-28 active:scale-95 transition-[transform,opacity] select-none ${
-              sideHidden ? "opacity-0 pointer-events-none" : ""
-            }`}
-            style={{ left: layout.bucket.x - 46, top: layout.bucket.y - 28 }}
-          >
-            <div className="relative">
-              <span className="text-7xl leading-none">🪣</span>
-              <span className="absolute -top-1 -right-2 min-w-8 h-8 px-2 rounded-full bg-[#FFB74D] text-white text-lg font-black flex items-center justify-center shadow">
-                {bucket.length}
-              </span>
-            </div>
-            <div className="mt-1 flex flex-wrap justify-center gap-0.5 max-w-28 min-h-6">
-              {bucket.slice(-8).map((f) => (
-                <CatchIcon key={f.id} kind={f.kind} size={20} />
-              ))}
-            </div>
-          </button>
-
-          {/* 餌盒：換一種餌，吸引不一樣的魚 */}
-          <button
-            key={`bait-${baitBounce}`}
-            type="button"
-            aria-label={`換魚餌，現在是${getBait(progress.bait).label}`}
-            onClick={() => {
-              setDialog("bait");
-              audioManager.pop();
-            }}
-            className={`fixed z-20 w-16 h-16 rounded-2xl bg-[#FFF8E1] border-4 border-[#FFB74D] shadow-md flex items-center justify-center active:scale-90 transition-[transform,opacity] select-none ${
-              baitBounce > 0 ? "animate-bounce-in" : ""
-            } ${sideHidden ? "opacity-0 pointer-events-none" : ""}`}
-            style={{ left: layout.bait.x - 32, top: layout.bait.y - 32 }}
-          >
-            <BaitIcon id={progress.bait} size={44} />
-          </button>
-
-          {/* 連續釣到的格子 */}
-          <StreakMeter streak={streak} x={layout.streak.x} y={layout.streak.y} hidden={sideHidden} />
-
-          {/* 回收桶 */}
-          <div
-            ref={binRef}
-            key={`bin-${binBounce}`}
-            className={`fixed z-10 w-20 flex flex-col items-center select-none pointer-events-none transition-opacity ${
-              binBounce > 0 ? "animate-bounce-in" : ""
-            } ${phase === "hooked" ? "opacity-0" : ""}`}
-            style={{ left: layout.bin.x - 40, top: layout.bin.y - 42 }}
-          >
-            <div className="relative">
-              <span className="text-6xl leading-none">♻️</span>
-              {recycled > 0 && (
-                <span className="absolute -top-1 -right-3 min-w-7 h-7 px-1.5 rounded-full bg-[#81C784] text-white font-black flex items-center justify-center shadow">
-                  {recycled}
-                </span>
-              )}
-            </div>
-            <span className="text-xs font-black text-[#2E7D32] bg-white/70 rounded-full px-2 mt-0.5">回收桶</span>
-          </div>
-
-          {/* 撿到的垃圾：拖到回收桶 */}
-          {!sideHidden && (
-            <JunkPile
-              items={junkPile}
-              layout={layout}
-              binRef={binRef}
-              onPick={() => audioManager.pop()}
-              onRecycle={recycleJunk}
-              onTap={() => showMessage("把垃圾拖到回收桶 ♻️", 1800)}
-            />
-          )}
-
-          {/* 捲線輪：上鉤時出現，手指畫圈（連點模式也可以點） */}
-          {phase === "hooked" && (
-            <Reel
-              x={layout.reel.x}
-              y={layout.reel.y}
-              size={layout.reel.size}
-              needed={reelNeeded}
-              turns={turns}
-              tapMode={settings.fishingTapReel}
-              onSpin={onSpin}
-            />
-          )}
-
-          {/* 釣上來了：收下或丟回去（沒選的話自動收下） */}
-          {choice && (
-            <ChoicePanel
-              choice={choice}
-              centerX={layout.centerX}
-              bottom={layout.choiceBottom}
-              compact={landscape}
-              autoMs={AUTO_KEEP_MS}
-              onDecide={decide}
-            />
-          )}
-        </>
-      )}
-
+      {/* 紙卡放在遊戲的外面，才會蓋過返回鍵 */}
       {dialog === "bucket" && (
         <BucketDialog
           bucket={bucket}
@@ -902,7 +865,6 @@ export default function FishingGame() {
           onClose={() => setDialog("none")}
         />
       )}
-
       {dialog === "dex" && (
         <FishDexDialog
           dex={dex}
@@ -913,7 +875,6 @@ export default function FishingGame() {
           onClose={() => setDialog("none")}
         />
       )}
-
       {dialog === "bait" && (
         <BaitDialog
           current={progress.bait}
@@ -923,8 +884,7 @@ export default function FishingGame() {
           onClose={() => setDialog("none")}
         />
       )}
-
       {dialog === "aquarium" && <Aquarium fish={bucket} onClose={() => setDialog("none")} />}
-    </div>
+    </>
   );
 }
