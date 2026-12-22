@@ -93,15 +93,24 @@ export function TubFront() {
   );
 }
 
-/** 坐在浴缸邊的黃色小鴨 */
-export function Duck() {
+/** 黃色小鴨（座標 0~100，放進去也會用） */
+export function DuckPicture() {
   return (
-    <svg viewBox="0 0 100 100" aria-hidden>
+    <>
       <path d="M12 58q12 6 26 0 36-4 52-16 8 48-40 50Q12 92 12 58z" fill="#FFCA3A" />
       <circle cx="36" cy="38" r="24" fill="#FFCA3A" />
       <path d="M16 38Q-2 38 2 46q6 8 18 4z" fill="#FF8A3D" />
       <circle cx="30" cy="33" r="5" fill="#24305E" />
       <path d="M50 66q16 8 28-6-2 20-16 20-10 0-12-14z" fill="#F2A81D" />
+    </>
+  );
+}
+
+/** 坐在浴缸邊的黃色小鴨 */
+export function Duck() {
+  return (
+    <svg viewBox="0 0 100 100" aria-hidden>
+      <DuckPicture />
     </svg>
   );
 }

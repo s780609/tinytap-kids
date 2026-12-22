@@ -95,6 +95,25 @@ export const sisterSfx = {
       hiss(ctx, out, { filter: "highpass", from: 4200, at: 0.06, dur: 0.035, vol: 0.26 });
     });
   },
+  /** 放進去：木頭咚、籃子噗、金幣叮 */
+  drop(kind: "wood" | "soft" | "coin") {
+    play("drop", 60, (ctx, out) => {
+      if (kind === "coin") {
+        tone(ctx, out, { from: 1976, dur: 0.1, vol: 0.16 });
+        tone(ctx, out, { from: 2637, at: 0.07, dur: 0.32, vol: 0.16 });
+      } else {
+        tone(ctx, out, { from: kind === "wood" ? 330 : 240, to: 120, dur: 0.14, vol: 0.5 });
+        hiss(ctx, out, { filter: "lowpass", from: kind === "wood" ? 1400 : 700, to: 300, dur: 0.09, vol: 0.4 });
+      }
+    });
+  },
+  /** 嘩啦全部倒出來 */
+  tumble() {
+    play("tumble", 500, (ctx, out) => {
+      hiss(ctx, out, { filter: "bandpass", from: 900, to: 2600, q: 0.7, dur: 0.6, vol: 0.34 });
+      for (let i = 0; i < 7; i++) tone(ctx, out, { from: 300 + ((i * 7) % 5) * 90, to: 150, at: 0.12 + i * 0.1, dur: 0.1, vol: 0.32 });
+    });
+  },
   cough() {
     play("cough", 400, (ctx, out) => {
       for (const at of [0, 0.32]) {

@@ -41,6 +41,7 @@ const g = (mode: GameMode, slug: string, title: string): GameInfo => ({ mode, pa
 export const GAMES: GameInfo[] = [
   { ...g("sisters", "feed", "餵動物"), who: "little" },
   { ...g("sisters", "bath", "洗澎澎"), who: "little" },
+  { ...g("sisters", "put", "放進去"), who: "little" },
   { ...g("sisters", "clinic", "動物診所"), who: "big" },
   { ...g("sisters", "dress", "換衣服"), who: "big" },
   { ...g("sisters", "tailor", "小小裁縫"), who: "big" },

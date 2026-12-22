@@ -5501,3 +5501,147 @@ body {
     min-height: 88px;
   }
 }
+
+/* 放進去（舞台跟餵動物共用） */
+.put {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template: "stage" minmax(0, 1fr) "table" auto / minmax(0, 1fr);
+  padding: calc(var(--sat) + 12px) var(--sar) 0 var(--sal);
+  background: #fff0c9;
+  touch-action: none;
+}
+.put[data-box="shapes"] {
+  background: #e9e0ff;
+}
+.put[data-box="basket"] {
+  background: #d8f0c8;
+}
+.put[data-box="bank"] {
+  background: #d3ecff;
+}
+/* 倒出來的東西滾過地板前面 */
+.put[data-phase="dump"] .feed-stage {
+  z-index: 11;
+}
+.put-wall {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, rgb(255 255 255 / 0.6) 0 9px, transparent 10px) 0 0 / 64px 64px;
+}
+.put-art {
+  position: relative;
+  width: min(94cqw, 100cqh * 300 / 330);
+  aspect-ratio: 300 / 330;
+  margin-bottom: 6px;
+  touch-action: none;
+}
+.put-art > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.put-art[data-phase="in"] {
+  animation: feed-in 0.7s cubic-bezier(0.3, 1.2, 0.6, 1) both;
+}
+.put-art[data-phase="out"] {
+  animation: feed-out 0.7s ease-in both;
+}
+.put-box {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+.put-art[data-phase="full"] .put-box {
+  animation: put-shake 0.9s ease-in-out 0.8s infinite;
+}
+.put-art[data-phase="dump"] .put-box {
+  animation: put-shake 0.35s ease-in-out 3;
+}
+@keyframes put-shake {
+  0%,
+  60%,
+  100% {
+    transform: none;
+  }
+  15%,
+  45% {
+    transform: rotate(-4deg) scale(1.03);
+  }
+  30% {
+    transform: rotate(4deg) scale(1.03);
+  }
+}
+.put-drop {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: put-drop 0.35s ease-out;
+}
+@keyframes put-drop {
+  from {
+    transform: translateY(-46px);
+  }
+  60% {
+    transform: translateY(8px);
+  }
+}
+.put-fly {
+  animation: put-fly 1.2s linear both;
+}
+@keyframes put-fly {
+  0% {
+    transform: none;
+    animation-timing-function: ease-out;
+  }
+  35% {
+    transform: translate(calc(var(--dx) * 0.5), -120px) rotate(calc(var(--r) * 0.4));
+    animation-timing-function: ease-in;
+  }
+  100% {
+    transform: translate(var(--dx), 420px) rotate(var(--r));
+  }
+}
+.put-floor {
+  grid-area: table;
+  position: relative;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  gap: 6px 14px;
+  padding: 10px 8px calc(12px + var(--sab));
+  background: #f58d6b;
+  border-top: 10px solid #ffb497;
+}
+.put-floor[data-n="4"] {
+  padding-inline: 20vw;
+}
+.put-thing {
+  width: clamp(88px, min(27vw, 13dvh), 136px);
+  aspect-ratio: 1;
+  padding: 4px;
+}
+.put-ready > svg {
+  animation: bounce-in 0.4s ease-out backwards;
+}
+@media (orientation: landscape) {
+  .put {
+    grid-template: "stage table" minmax(0, 1fr) / minmax(0, 1fr) auto;
+    padding: calc(var(--sat) + 8px) 0 0 var(--sal);
+  }
+  .put-floor,
+  .put-floor[data-n="4"] {
+    width: calc(56dvh + 40px + var(--sar));
+    min-width: calc(214px + var(--sar));
+    margin-top: calc(-8px - var(--sat));
+    padding: calc(8px + var(--sat)) calc(10px + var(--sar)) calc(8px + var(--sab)) 10px;
+    border-top: 0;
+    border-left: 10px solid #ffb497;
+  }
+  .put-thing {
+    width: clamp(88px, 27dvh, 190px);
+  }
+}

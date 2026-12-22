@@ -9,6 +9,7 @@ import { ToolOn, BandaidOn } from "@/components/sisters/ClinicArt";
 import { FoodPicture } from "@/components/sisters/FoodArt";
 import { SpotArt, TubFront } from "@/components/sisters/BathArt";
 import { wearOf } from "@/components/sisters/DressArt";
+import { PutScene, Thing } from "@/components/sisters/PutArt";
 import { ClothDefs, GarmentArt, Needle, Scissors } from "@/components/sisters/TailorArt";
 import { Cake } from "@/components/sisters/PartyArt";
 import { PalBody } from "@/components/sisters/PalArt";
@@ -714,6 +715,24 @@ function Tailor() {
   );
 }
 
+function Put() {
+  return (
+    <>
+      <Bg fill="#D8F0C8" />
+      <rect y="130" width="160" height="30" fill="#A9DE96" />
+      <At x={14} y={8} s={0.44}>
+        <PutScene
+          s={{ box: "toys", pal: "dog", order: [0, 1, 2], things: [{ key: 0, id: "ball", done: true }, { key: 1, id: "rocket", done: true }, { key: 2, id: "duck", done: true }] }}
+          mood="laugh"
+        />
+      </At>
+      <At x={112} y={112} s={0.34}>
+        <Thing id="car" />
+      </At>
+    </>
+  );
+}
+
 function Clinic() {
   return (
     <>
@@ -738,6 +757,7 @@ const COVERS: Record<string, () => ReactNode> = {
   "/sisters/clinic": Clinic,
   "/sisters/dress": Dress,
   "/sisters/party": Party,
+  "/sisters/put": Put,
   "/sisters/tailor": Tailor,
   "/baby/balloons": Balloons,
   "/baby/piano": Piano,
