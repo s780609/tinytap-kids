@@ -801,6 +801,24 @@ function Garden() {
   );
 }
 
+function Shadows() {
+  const pic = (x: number, y: number, d: number, name: string) => (
+    <svg x={x} y={y} width={d} height={d} viewBox="0 0 100 100">
+      <Animal name={name} />
+    </svg>
+  );
+  return (
+    <>
+      <Bg fill="#4A4486" />
+      <circle cx="80" cy="66" r="42" fill="#FFE9A8" />
+      <g className="shadow-ink">{pic(49, 34, 62, "rabbit")}</g>
+      <path d="M0 118h160v42H0z" fill="#E0A265" />
+      {pic(98, 76, 50, "rabbit")}
+      {pic(12, 78, 50, "elephant")}
+    </>
+  );
+}
+
 function Bubbles() {
   const ball = (x: number, y: number, d: number, tint: number, animal: string | null) => (
     <foreignObject x={x} y={y} width={d} height={d}>
@@ -853,6 +871,7 @@ const COVERS: Record<string, () => ReactNode> = {
   "/sisters/sleep": Sleep,
   "/sisters/garden": Garden,
   "/sisters/market": Market,
+  "/sisters/shadow": Shadows,
   "/sisters/tailor": Tailor,
   "/baby/balloons": Balloons,
   "/baby/piano": Piano,

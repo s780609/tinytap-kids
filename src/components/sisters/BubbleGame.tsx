@@ -2,15 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import { audioManager } from "@/lib/audio/AudioManager";
-import { VoiceBus } from "@/components/baby/babyAudio";
 import { allowSound, babySfx } from "@/components/baby/babySfx";
 import { useSettings } from "@/lib/settings/SettingsContext";
-import { ANIMAL_SETS, voiceForAnimal } from "@/lib/piano/animalSets";
+import { ANIMAL_SETS } from "@/lib/piano/animalSets";
 import { BUBBLE_SETS, TEAM, blow, hit, nearestFree, newWorld, pop, resize, step, type Bubble, type BubbleWorld } from "@/lib/sisters/bubbles";
 import { buzz } from "@/lib/utils/haptics";
 import { Animal, BubbleArt, BubbleBack, BubbleFront, BubbleSky, Splash, groundOf } from "./BubbleArt";
 import { Confetti } from "./PartyArt";
 import { say, sisterSfx } from "./sisterSfx";
+import { useAnimalCalls } from "./useAnimalCalls";
 
 /** 戳泡泡 → 六隻到齊唱歌跳舞 → 泡泡接牠們回去 → 換一組 */
 type Phase = "play" | "party" | "away";
@@ -26,7 +26,7 @@ const BLOW_S = 0.16;
 /** 太久沒玩再提醒一次，最多三次 */
 const IDLE_S = 10;
 const MAX_HINTS = 3;
-const VOICE_MIDI = 67;
+const ALL_ANIMALS = BUBBLE_SETS.flatMap((s) => s.animals);
 
 interface Rider {
   animal: string;
@@ -75,7 +75,7 @@ export default function BubbleGame() {
   const [splashes, setSplashes] = useState<Drop[]>([]);
   const [phase, setPhase] = useState<Phase>("play");
   const phaseRef = useRef<Phase>("play");
-  const bus = useRef<VoiceBus | null>(null);
+  const sing = useAnimalCalls(ALL_ANIMALS);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
   const idle = useRef({ at: 0, hints: 0 });
 
@@ -94,18 +94,11 @@ export default function BubbleGame() {
 
   useEffect(() => {
     const all = timers.current;
-    const voices = new VoiceBus(5);
-    bus.current = voices;
-    for (const a of BUBBLE_SETS.flatMap((s) => s.animals)) {
-      const v = voiceForAnimal(a);
-      if (v && "sample" in v) void voices.load(v.sample);
-    }
     const id = setTimeout(() => say("戳破泡泡！"), 700);
     return () => {
       clearTimeout(id);
       all.forEach(clearTimeout);
       all.clear();
-      voices.stopAll();
       window.speechSynthesis?.cancel();
     };
   }, []);
@@ -160,13 +153,6 @@ export default function BubbleGame() {
     return () => cancelAnimationFrame(raf);
   }, []);
 
-  const sing = (animal: string) => {
-    const v = voiceForAnimal(animal);
-    if (!v) return;
-    if ("recipe" in v) bus.current?.play(v.recipe, VOICE_MIDI, { maxDur: 1.4 });
-    else if (bus.current?.hasSample(v.sample)) bus.current.playSample(v.sample, 1, { maxDur: 1.8 });
-    else void audioManager.playFile(v.sample);
-  };
   const hop = (i: number) => setHops((x) => ({ ...x, [i]: (x[i] ?? 0) + 1 }));
   const go = (p: Phase) => {
     phaseRef.current = p;

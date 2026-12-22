@@ -6366,3 +6366,205 @@ body {
     width: clamp(84px, min(14vw, 24dvh), 150px);
   }
 }
+
+/* 找影子 */
+.shadow {
+  background: #4a4486;
+  color: #fff;
+  transition:
+    background 0.5s,
+    color 0.5s;
+}
+.shadow[data-lit] {
+  background: #ffe9b8;
+  color: var(--color-ink);
+}
+.shadow-wall {
+  position: absolute;
+  inset: 0;
+  opacity: 0.35;
+  background: radial-gradient(circle, rgb(255 255 255 / 0.5) 0 4px, transparent 5px) 0 0 / 64px 64px;
+}
+.shadow .clinic-head {
+  justify-content: center;
+}
+.shadow .clinic-title {
+  flex: none;
+}
+.shadow .clinic-stage {
+  align-items: center;
+}
+.shadow-board {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  gap: 10px;
+  --d: min(47cqw, 48cqh);
+}
+.shadow-board[data-n="1"] {
+  --d: min(92cqw, 94cqh);
+  grid-template-columns: auto;
+}
+.shadow-hole {
+  position: relative;
+  grid-column: span 2;
+  width: calc(var(--d) - 10px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #ffe9a8;
+  box-shadow: 0 0 0 7px rgb(255 233 168 / 0.25);
+  animation: bounce-in 0.45s ease-out calc(var(--i) * 0.1s) both;
+  transition: background 0.3s;
+}
+.shadow-board[data-n="3"] > .shadow-hole:first-child {
+  grid-column: 2 / span 2;
+}
+.shadow-board[data-n="1"] > .shadow-hole {
+  grid-column: auto;
+  overflow: hidden;
+  border-radius: 28px;
+}
+.shadow-hole[data-got] {
+  background: #fff;
+}
+.shadow-hole[data-help] {
+  animation: shadow-help 0.55s ease-in-out infinite alternate;
+}
+@keyframes shadow-help {
+  to {
+    transform: scale(1.07);
+    box-shadow: 0 0 0 12px #ffca3a;
+  }
+}
+.shadow-pic,
+.shadow-ink {
+  position: absolute;
+  inset: 0;
+}
+.shadow-pic {
+  inset: 14%;
+}
+.shadow-ink > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.shadow-ink {
+  filter: brightness(0) opacity(0.82);
+  transition: filter 0.5s;
+}
+.shadow-hole[data-got] .shadow-ink {
+  filter: brightness(1) opacity(1);
+}
+.shadow-hole[data-got] .shadow-pic {
+  animation: bounce-in 0.45s ease-out;
+}
+.shadow-oops {
+  animation: wobble 0.45s ease-in-out;
+}
+.shadow[data-lit] .shadow-hole .shadow-pic {
+  animation: bub-dance 0.46s ease-in-out infinite alternate;
+  animation-delay: calc(var(--i) * -0.23s);
+}
+/* 猜猜看：布後面的影子左右晃，猜對了布往上收 */
+.shadow-board[data-n="1"] .shadow-pic {
+  inset: 24% 24% 12%;
+}
+.shadow-board[data-n="1"] .shadow-hole:not([data-got]) .shadow-ink {
+  animation: shadow-sway 2.2s ease-in-out infinite alternate;
+}
+@keyframes shadow-sway {
+  from {
+    transform: translateX(-9%) rotate(-3deg);
+  }
+  to {
+    transform: translateX(9%) rotate(3deg);
+  }
+}
+.shadow-curtains,
+.shadow-meadow,
+.shadow-cloth {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.shadow-cloth {
+  background: #ffe9a8;
+  transition: transform 0.7s ease-in;
+}
+.shadow-hole[data-got] .shadow-cloth {
+  transform: translateY(-100%);
+}
+.shadow-tray {
+  color: var(--color-ink);
+}
+.shadow-tray[data-n="4"] {
+  grid-template-columns: repeat(4, auto);
+}
+.shadow-item {
+  width: clamp(76px, min(21vw, 13dvh), 120px);
+  aspect-ratio: 1;
+}
+.shadow-picked {
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: 0 0 0 5px #ffca3a;
+}
+@media (orientation: landscape) {
+  .shadow-board {
+    --d: min(33cqw, 92cqh);
+  }
+  .shadow-board[data-n="4"] {
+    --d: min(24.5cqw, 92cqh);
+    grid-template-columns: repeat(8, auto);
+  }
+  .shadow-board[data-n="3"] {
+    grid-template-columns: repeat(6, auto);
+  }
+  .shadow-board[data-n="3"] > .shadow-hole:first-child {
+    grid-column: span 2;
+  }
+  .shadow-tray[data-n="4"],
+  .shadow-tray[data-n="3"] {
+    grid-template-columns: repeat(2, auto);
+  }
+  .shadow-tray[data-n="3"] > :last-child {
+    grid-column: span 2;
+    justify-self: center;
+  }
+  .shadow-item {
+    width: clamp(84px, 24dvh, 130px);
+  }
+}
+/* 首頁：一區五張以上改成上三下二 */
+.home-who[data-many] {
+  flex-grow: 1.8;
+}
+/* 小手機直拿：三區照排數分高度，封面才不會被壓扁 */
+@media (orientation: portrait) and (max-height: 760px) {
+  .home-who {
+    min-height: 112px;
+    gap: 4px;
+  }
+  .home-who > h2 {
+    padding: 1px 14px 2px;
+    font-size: 1rem;
+  }
+}
+.home-who[data-many] > div {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 8px 12px;
+}
+.home-who[data-many] > div > * {
+  grid-column: span 2;
+}
+.home-who[data-many] > div > :nth-child(n + 4) {
+  grid-column: span 3;
+}
+@media (orientation: landscape) {
+  .home-who[data-many] {
+    flex-grow: 1.5;
+  }
+}
