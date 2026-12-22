@@ -19,7 +19,6 @@ import {
   markAll,
   PACKED,
   packBelow,
-  pourGrid,
   pourWater,
   regionIsEmpty,
   resizeCol,
@@ -49,6 +48,7 @@ import {
   type Crab,
   type Toy,
 } from "@/lib/sand/sandToys";
+import { launch, settle, stepSpray, type Grain } from "@/lib/sand/spray";
 import { createWave, stepWave, waveCol, waveFront, waveRising, type Wave } from "@/lib/sand/sandWave";
 import {
   drawCloud,
@@ -100,6 +100,11 @@ interface Finger {
   procY: number;
   /** 剛按下、還沒處理過 */
   fresh: boolean;
+  /** 手指的速度（格／tick），揚起來的沙會跟著這個方向飛 */
+  vx: number;
+  vy: number;
+  tickX: number;
+  tickY: number;
 }
 
 interface Sparkle {
@@ -119,7 +124,8 @@ const TABLE_H = 26; // 沙盤底下的木板厚度，其他高度全部留給沙
 const TICK_MS = 1000 / 60; // 模擬固定 60 tick/秒，跟螢幕更新率無關
 const MAX_TICKS_PER_FRAME = 3;
 const STEPS_PER_TICK = 3; // 每個 tick 模擬幾步（落下速度）
-const POUR_GRAINS = 2; // 倒沙時每步落下的沙粒數
+const POUR_GRAINS = 6; // 倒沙時每個 tick 落下的沙粒數
+const THROW_MAX = 5; // 揚起來的沙最快多快（格／tick）
 const WATER_DROPS = 1; // 澆水時每步落下的水滴數（太多會一下子淹成湖）
 const RAIN_CHANCE = 0.5; // 下雨時每步落下一滴的機率
 const POUR_SPREAD = 4; // 桶口寬度（格）
@@ -188,6 +194,9 @@ const PALETTE = (() => {
   return pal;
 })();
 
+/** 飛在空中的沙用的 CSS 顏色，跟格子裡同一種沙一模一樣 */
+const GRAIN_CSS = Array.from(PALETTE, (c) => `rgb(${c & 255},${(c >> 8) & 255},${(c >> 16) & 255})`);
+
 /** 工具塑形面最深處（px，相對底緣），用來避免工具壓穿桌面；倒扣模具為 0 */
 const TOOL_MAX_DEPTH = new Map(
   TOOL_PROFILES.map((tool) => {
@@ -199,6 +208,19 @@ const TOOL_MAX_DEPTH = new Map(
   })
 );
 const toolMaxDepth = (tool: ToolProfile) => TOOL_MAX_DEPTH.get(tool.id) ?? 0;
+
+/** 埋超過這麼多格的沙就揚不起來 */
+const DIG_BURIED = 22;
+/** 拱高的範圍：埋得越深，上面拱起來的地方越寬 */
+const MOUND_SPREAD = 0.9;
+
+const clamp = (v: number, max: number) => Math.max(-max, Math.min(max, v));
+
+/** 超出沙盤的欄從邊緣折回來，沙才不會在牆邊疊成一根柱子 */
+const inBounds = (col: number, cols: number) => {
+  const c = Math.abs(col) % (2 * cols);
+  return c < cols ? c : 2 * cols - 1 - c;
+};
 
 const cellX = (g: Geometry, c: number) => g.sandLeft + (c + 0.5) * CELL;
 const cellY = (g: Geometry, r: number) => g.gridTop + (r + 0.5) * CELL;
@@ -278,6 +300,8 @@ export class Sandbox {
   private toys: Toy[] = [];
   private crabs: Crab[] = [];
   private sparkles: Sparkle[] = [];
+  /** 鏟子揚起來、桶子倒出來，還在空中的沙 */
+  private spray: Grain[] = [];
   private weather = { sunny: 0, rain: [0, 0], sinceRain: Infinity, rainbow: 0 };
   /** 正在打上來或退回去的海浪；下一道浪從另一邊來 */
   private wave: Wave | null = null;
@@ -307,6 +331,7 @@ export class Sandbox {
     this.nextId += TREASURES;
     this.crabs = [createCrab(f, Math.floor(f.cols * (0.2 + Math.random() * 0.6)), 0, this.nextId++, Math.random)];
     this.sparkles = [];
+    this.spray = [];
     this.weather = { sunny: 0, rain: [0, 0], sinceRain: Infinity, rainbow: 0 };
     this.wave = null;
     this.wakeAll(f);
@@ -352,6 +377,7 @@ export class Sandbox {
       this.populate(this.grid);
     } else if (old.cols !== cols || old.rows !== rows) {
       this.grid = resizeGrid(old, cols, rows);
+      this.spray = [];
       // 裝飾和螃蟹跟著沙一起搬
       for (const thing of [...this.toys, ...this.crabs]) {
         thing.col = resizeCol(thing.col, old.cols, cols);
@@ -436,12 +462,38 @@ export class Sandbox {
     x: number,
     y: number,
     dir: number,
-    filled: boolean
+    filled: boolean,
+    p: Finger
   ) {
     const s = toolShape(g, m, x, y);
     if (!s) return 0;
     const sim = this.sim;
-    const moved = displace(f, s.c0, s.r0, s.c1, s.r1, s.inside, dir, Math.random, sim);
+    const moved =
+      m.kind === "hand"
+        ? displace(f, s.c0, s.r0, s.c1, s.r1, s.inside, dir, Math.random, sim, (cell, col, row, buried, fromCol) => {
+            // 靠近沙面的沙跟著鏟子飛出去；埋得越深越飛不起來，只會把上面的沙拱高
+            const free = Math.max(0, 1 - buried / DIG_BURIED);
+            const side = col > fromCol ? 1 : -1;
+            if (Math.random() > free) {
+              const spread = Math.round(side * Math.random() * buried * MOUND_SPREAD);
+              settle(f, inBounds(col + spread, f.cols), row, LOOSE | (cell & ~7), 0, sim);
+              return;
+            }
+            const rnd = Math.random();
+            launch(
+              this.spray,
+              f,
+              {
+                x: col + 0.5,
+                y: row + 0.5,
+                vx: clamp(p.vx * (0.35 + 0.4 * rnd), THROW_MAX) * (0.3 + 0.7 * free) + side * (0.15 + Math.random() * 0.35),
+                vy: clamp(Math.min(0, p.vy) * 0.6 - Math.abs(p.vx) * 0.45 * rnd, THROW_MAX) * free - 0.3 - Math.random() * 0.6,
+                cell,
+              },
+              sim
+            );
+          })
+        : displace(f, s.c0, s.r0, s.c1, s.r1, s.inside, dir, Math.random, sim);
     if (m.kind === "mold") {
       const hw = m.tool.halfWidth;
       if (filled) {
@@ -498,7 +550,8 @@ export class Sandbox {
         p.procX + dx * t,
         p.procY + dy * t,
         dir,
-        p.fresh && s === 1
+        p.fresh && s === 1,
+        p
       );
     }
     p.fresh = false;
@@ -519,13 +572,16 @@ export class Sandbox {
     const sky = skyLayout(g);
     const shapes: ToolShape[] = [];
     for (const p of fingers.values()) {
+      p.vx = p.vx * 0.5 + ((p.x - p.tickX) / CELL) * 0.5;
+      p.vy = p.vy * 0.5 + ((p.y - p.tickY) / CELL) * 0.5;
+      p.tickX = p.x;
+      p.tickY = p.y;
       const s = toolShape(g, m, p.x, p.y);
       if (s) {
         stampWall(f, s.c0, s.r0, s.c1, s.r1, s.inside);
         shapes.push(s);
       }
     }
-    const pouring = m.kind === "pour" || m.kind === "water";
     if (this.tickCount % 50 === 0) this.dye = (this.dye % DYE_COUNT) + 1;
     const dye = m.kind === "pour" && m.dyed ? this.dye : 0;
     let poured = 0;
@@ -543,15 +599,36 @@ export class Sandbox {
       }
       if (!stepWave(f, wave, Math.random, sim)) this.wave = null;
     }
+    if (m.kind === "pour") {
+      for (const p of fingers.values()) {
+        const x = (p.x - g.sandLeft) / CELL;
+        const y = (p.y + 6 - g.gridTop) / CELL;
+        const col = Math.floor(x);
+        const row = Math.floor(y);
+        // 桶口埋在沙裡時倒不出來
+        if (col < 0 || col >= f.cols || (row >= 0 && (row >= f.rows || kindOf(f.cells[row * f.cols + col]) !== EMPTY))) continue;
+        for (let k = 0; k < POUR_GRAINS; k++) {
+          launch(
+            this.spray,
+            f,
+            {
+              x: clamp(x + (Math.random() - 0.5) * POUR_SPREAD - f.cols / 2, f.cols / 2 - 0.01) + f.cols / 2,
+              y: y + Math.random(),
+              vx: (Math.random() - 0.5) * 0.35 + clamp(p.vx, THROW_MAX) * 0.3,
+              vy: 0.6 + Math.random() * 0.8,
+              cell: LOOSE | (Math.floor(Math.random() * TINT_COUNT) << 3) | (dye << 6),
+            },
+            sim
+          );
+          poured++;
+        }
+      }
+    }
+    stepSpray(this.spray, f, Math.random, sim);
     for (let k = 0; k < STEPS_PER_TICK; k++) {
-      if (pouring) {
+      if (m.kind === "water") {
         for (const p of fingers.values()) {
-          const col = xToCol(g, p.x);
-          const row = yToRow(g, p.y + 6);
-          poured +=
-            m.kind === "water"
-              ? pourWater(f, col, row, WATER_DROPS, POUR_SPREAD, Math.random, sim)
-              : pourGrid(f, col, row, POUR_GRAINS, POUR_SPREAD, Math.random, sim, dye);
+          poured += pourWater(f, xToCol(g, p.x), yToRow(g, p.y + 6), WATER_DROPS, POUR_SPREAD, Math.random, sim);
         }
       }
       sky.clouds.forEach((cloud, idx) => {
@@ -701,6 +778,12 @@ export class Sandbox {
       );
     }
 
+    // 還在空中的沙：位置不對齊格子，飛起來才順
+    for (const p of this.spray) {
+      ctx.fillStyle = GRAIN_CSS[p.cell];
+      ctx.fillRect(g.sandLeft + p.x * CELL - CELL / 2, g.gridTop + p.y * CELL - CELL / 2, CELL, CELL);
+    }
+
     // 浪花：浪頭最上面一圈白白的泡泡
     const wave = this.wave;
     if (wave && waveRising(wave)) {
@@ -848,7 +931,7 @@ export class Sandbox {
     }
     if (fingers.size >= MAX_FINGERS) return false;
     if (m.kind === "pour" && m.dyed) this.dye = (this.dye % DYE_COUNT) + 1;
-    fingers.set(id, { x, y, procX: x, procY: y, fresh: true });
+    fingers.set(id, { x, y, procX: x, procY: y, fresh: true, vx: 0, vy: 0, tickX: x, tickY: y });
     // 立即處理，避免快速點放在同一幀內被漏掉
     this.processFingers(performance.now(), g, f);
     return true;

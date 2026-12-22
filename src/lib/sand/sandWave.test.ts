@@ -40,7 +40,7 @@ const seeded = (seed = 1) => {
 const flatSand = (cols: number, rows: number, depth: number, kind = LOOSE): SandGrid => {
   const cells = new Uint8Array(cols * rows);
   for (let r = rows - depth; r < rows; r++) cells.fill(kind, r * cols, (r + 1) * cols);
-  return { cols, rows, cells };
+  return { cols, rows, cells, motion: new Uint8Array(cols * rows) };
 };
 
 /** 每個 tick：海浪一步，接著格子沙跑三步（跟遊戲裡一樣） */

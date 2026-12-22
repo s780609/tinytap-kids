@@ -83,15 +83,47 @@ test("createSandGrid 建立指定大小，底部有沙、頂部是空的", () =>
   assert.ok(columnHeight(g, 50) > columnHeight(g, 0), "中間應有小丘");
 });
 
-test("stepGrid 讓懸空的沙粒每步往下掉一格，落地後停住", () => {
-  const g = emptyGrid(11, 8);
-  put(g, 5, 0, LOOSE);
-  stepGrid(g, seeded());
-  assert.equal(at(g, 5, 0), EMPTY);
-  assert.equal(at(g, 5, 1), LOOSE);
-  for (let i = 0; i < 20; i++) stepGrid(g, seeded(i));
-  assert.equal(at(g, 5, 7), LOOSE);
+test("stepGrid 讓懸空的沙越掉越快，落地後會停住", () => {
+  const g = emptyGrid(41, 120);
+  put(g, 20, 0, LOOSE);
+  const rand = seeded(2);
+  const rowNow = () => Math.floor(g.cells.findIndex((v) => v !== EMPTY) / g.cols);
+  const run = (n: number) => {
+    const from = rowNow();
+    for (let i = 0; i < n; i++) stepGrid(g, rand);
+    return rowNow() - from;
+  };
+  const first = run(20);
+  const second = run(20);
+  assert.ok(first > 0 && second > first, `應該越掉越快（前 ${first} 格、後 ${second} 格）`);
+  run(200);
+  assert.equal(rowNow(), 119);
+  assert.ok(g.motion.every((m) => m === 0), "停住後沒有剩下的速度");
   assert.equal(countSand(g), 1);
+});
+
+test("乾沙倒出來的沙堆坡度大約 30～40 度，不是 45 度的三角形", () => {
+  const g = emptyGrid(160, 120);
+  const rand = seeded(5);
+  for (let i = 0; i < 1500; i++) {
+    if (i < 1200) pourGrid(g, 80, 10, 1, 4, rand);
+    stepGrid(g, rand);
+  }
+  const heights = Array.from({ length: g.cols }, (_, c) => columnHeight(g, c));
+  const top = Math.max(...heights);
+  const width = (k: number) => heights.filter((h) => h >= Math.round(top * k)).length;
+  const angle = (Math.atan((2 * top * 0.6) / (width(0.2) - width(0.8))) * 180) / Math.PI;
+  assert.ok(angle > 28 && angle < 41, `坡度 ${angle.toFixed(0)} 度`);
+});
+
+test("displace 給了 eject 時，沙從工具旁邊交出去、不直接放下", () => {
+  const g = emptyGrid(40, 30);
+  for (let r = 20; r < 30; r++) for (let c = 0; c < 40; c++) put(g, c, r, LOOSE);
+  const out: number[] = [];
+  const moved = displace(g, 15, 0, 24, 29, all, 1, seeded(), undefined, (_v, col) => out.push(col));
+  assert.equal(out.length, moved);
+  assert.equal(countSand(g), 400 - moved);
+  assert.ok(out.every((c) => c > 24 && c <= 28), "往右推就從右邊緊貼工具的地方出去");
 });
 
 test("stepGrid 會讓沙柱崩落成沙堆，且沙粒數守恆", () => {
@@ -194,11 +226,12 @@ test("stampWall 的格子會擋住沙，clearWall 後沙繼續往下掉", () => 
   assert.equal(countSand(g), 1, "牆不算沙");
   const rand = seeded(5);
   for (let i = 0; i < 20; i++) stepGrid(g, rand);
-  assert.equal(at(g, 4, 4), LOOSE, "沙應停在牆上");
+  assert.equal(countKind(g, LOOSE), 1);
+  for (let r = 5; r < 10; r++) for (let c = 0; c < 9; c++) assert.notEqual(at(g, c, r), LOOSE, "沙應停在牆上");
   clearWall(g, 0, 5, 8, 5);
   assert.equal(countKind(g, WALL), 0);
   for (let i = 0; i < 20; i++) stepGrid(g, rand);
-  assert.equal(at(g, 4, 9), LOOSE);
+  assert.equal([...Array(9).keys()].filter((c) => at(g, c, 9) === LOOSE).length, 1, "落到最底下");
 });
 
 test("TOOL_PROFILES 每個工具的塑形面在寬度內都回傳有限數值；壓平為實心（>=0），其他模具為凹槽（<=0）", () => {
@@ -343,9 +376,9 @@ test("stepRegion 只掃有變化的範圍，靜止後回傳空範圍", () => {
     steps++;
     assert.ok(steps < 100, "應該會靜止");
   }
-  assert.equal(at(g, 10, 38), LOOSE, "範圍內的沙落到沙面上");
+  assert.equal(at(g, 10, 30), EMPTY);
+  assert.equal(countKind(g, LOOSE, 0, 40), 42, "範圍內的沙落到沙面上，可能滾開一點");
   assert.equal(at(g, 50, 0), LOOSE, "範圍外的沙沒被模擬");
-  assert.equal(steps, 9, "掉 8 格，再一步確認靜止");
 });
 
 test("用變化範圍追蹤的模擬結果跟整張掃一樣會收斂到靜止", () => {

@@ -27,12 +27,36 @@ export const DYE_COUNT = 3;
 
 /** 被擠開的沙最遠落在工具外側幾格內 */
 const DISPLACE_SPREAD = 10;
+/** 沙交給 eject 時只從工具旁邊這幾格出發，看起來才像被推出去的 */
+const EJECT_SPREAD = 4;
 /** 每粒被擠開的沙試幾個落點，挑最低的（沙堆才不會變成細高的柱子） */
 const DISPLACE_TRIES = 3;
 /** 往下壓的時候，某一側剩不到這麼多欄、另一側比較寬，就全部擠到寬的那一側 */
 const DISPLACE_MIN_ROOM = 4;
 /** 濕鬆沙旁邊要有幾格深的落差才會滑下去（乾沙是 1 格），所以濕沙可以堆得比較陡 */
 const WET_SLIDE_DROP = 3;
+/**
+ * 沙粒的動量（motion）：低 7 位元是速度，單位是 1/32 格每步；最高位元是往哪一邊滑。
+ * 停住的沙一定是 0，所以沙堆靜止後不會自己又動起來。
+ */
+const SPEED_MASK = 127;
+const GO_RIGHT = 128;
+const SPEED_UNIT = 32;
+/** 腳下剛空掉時就掉一整格（慢了沙堆裡會出現一堆小洞），之後每步加 GRAVITY，最快到 SPEED_MAX */
+const SPEED_START = SPEED_UNIT;
+/** 停著的沙開始往斜下滑時的速度 */
+const SLIDE_START = 14;
+const GRAVITY = 1;
+export const SPEED_MAX = 3 * SPEED_UNIT;
+/** 停著的沙旁邊空了，每步有這個機率滑下去；已經在滑的一定繼續滑，看起來才會一片一片崩 */
+const SLIDE_CHANCE = 0.4;
+/** 往斜下滑一格增加、在平的地方滾一格減少的速度：滾到坡度約 30 度才停得住 */
+const SLIDE_GAIN = 5;
+const ROLL_COST = 9;
+/** 掉落超過這個速度才算「從高處掉下來」：會往隨機一邊濺開，不然就照原來的方向繼續滑 */
+const LAND_SPEED = SPEED_UNIT + 6;
+/** 從高處掉到沙面上時留下多少速度往旁邊滾 */
+const LAND_KEEP = 0.5;
 /** 水往下最多滲過幾格濕沙去弄濕底下的乾沙；更深的地方保持乾的，水會積在上面 */
 const SOAK_DEPTH = 10;
 /** 水弄濕一粒沙之後自己被吸掉的機率 */
@@ -50,6 +74,8 @@ export interface SandGrid {
   rows: number;
   /** 每格一個位元組：低 3 位元是種類，接著 2 位元色差、1 位元濕沙旗標，最高 2 位元是染色 */
   cells: Uint8Array;
+  /** 每格沙粒的速度與方向，見 SPEED_MASK / GO_RIGHT */
+  motion: Uint8Array;
 }
 
 /**
@@ -80,6 +106,9 @@ export interface ToolProfile {
 
 type Rand = () => number;
 type Inside = (col: number, row: number) => boolean;
+/** 接手被擠開的沙（例如讓它飛起來）：從 (col, row) 出發，buried 是原本埋在那裡下面幾格；fromCol 是原本在哪一欄 */
+export type Eject = (cell: number, col: number, row: number, buried: number, fromCol: number) => void;
+
 
 export const kindOf = (cell: number) => cell & KIND_MASK;
 export const tintOf = (cell: number) => (cell >> TINT_SHIFT) & TINT_MASK;
@@ -162,7 +191,7 @@ export function createSandGrid(
       cells[r * cols + c] = looseGrain(rand);
     }
   }
-  return { cols, rows, cells };
+  return { cols, rows, cells, motion: new Uint8Array(cols * rows) };
 }
 
 /** 直拿、橫拿之間高度差這麼多就不是「網址列收起來」這種小變化 */
@@ -184,7 +213,8 @@ export const resizeCol = (col: number, oldCols: number, cols: number) =>
 /** 畫面大小改變時保留原本的沙：每一格就近去舊沙盤找對應的那一格 */
 export function resizeGrid(old: SandGrid, cols: number, rows: number): SandGrid {
   if (old.cols === cols && old.rows === rows) return old;
-  const g: SandGrid = { cols, rows, cells: new Uint8Array(cols * rows) };
+  const size = cols * rows;
+  const g: SandGrid = { cols, rows, cells: new Uint8Array(size), motion: new Uint8Array(size) };
   const small = Math.abs(rows / old.rows - 1) < BIG_RESIZE;
   for (let r = 0; r < rows; r++) {
     const up = rows - 1 - r;
@@ -220,8 +250,9 @@ export function countWet(g: SandGrid): number {
 // ---------- 模擬 ----------
 
 /**
- * 模擬一步，只掃 region（往外多看幾格）：由下往上，每粒沙往下掉一格；
- * 下面被擋住的鬆沙改往左下 / 右下滑（濕沙要落差夠大才滑）；沙會沉進水裡。
+ * 模擬一步，只掃 region（往外多看幾格）：由下往上，懸空的鬆沙越掉越快；
+ * 落地後帶著剩下的速度往旁邊滾，下面被擋住的鬆沙往左下 / 右下滑（濕沙要落差夠大才滑，也不會滾）；
+ * 紮實沙直直往下，每步一格；沙會沉進水裡。
  * 水往下流、往斜下流、再往兩旁攤平，碰到乾沙會把它弄濕並有機會被吸掉。
  * 每列隨機決定掃描方向，避免沙堆偏向某一邊。
  * 這一步有變化的格子範圍併進 out（下一步只需要掃 out），回傳有變化的格子數。
@@ -233,7 +264,7 @@ export function stepRegion(
   out: Region
 ): number {
   if (regionIsEmpty(region)) return 0;
-  const { cols, rows, cells } = g;
+  const { cols, rows, cells, motion } = g;
   const cLo = Math.max(0, region.c0 - WAKE_COLS);
   const cHi = Math.min(cols - 1, region.c1 + WAKE_COLS);
   const rLo = Math.max(0, region.r0 - WAKE_ROWS_UP);
@@ -244,6 +275,8 @@ export function stepRegion(
   let minR = rows;
   let maxR = -1;
   let changed = 0;
+  // 同一步大家用同一個零頭，速度一樣的沙就會整片一起掉，不會散開
+  const jitter = rand();
 
   for (let r = rHi; r >= rLo; r--) {
     const hasBelow = r < rows - 1;
@@ -351,21 +384,45 @@ export function stepRegion(
           if (side === dir) c = tc;
         }
       } else {
-        if (!hasBelow) continue;
+        const m = motion[i];
+        if (!hasBelow) {
+          motion[i] = 0;
+          continue;
+        }
         const below = i + cols;
         const b = cells[below];
         if (b === EMPTY) {
-          cells[below] = v;
-          cells[i] = EMPTY;
           bottom = r + 1;
+          if (kind === PACKED) {
+            // 整塊一起掉，形狀才不會散掉
+            cells[below] = v;
+            cells[i] = EMPTY;
+          } else {
+            const speed = Math.min(SPEED_MAX, Math.max(SPEED_START, m & SPEED_MASK) + GRAVITY);
+            let fall = Math.floor(speed / SPEED_UNIT + jitter);
+            let to = i;
+            while (fall > 0 && bottomOf(to, cols) + 1 < rows && cells[to + cols] === EMPTY) {
+              to += cols;
+              fall--;
+            }
+            motion[i] = 0;
+            motion[to] = (m & GO_RIGHT) | speed;
+            if (to !== i) {
+              cells[i] = EMPTY;
+              cells[to] = v;
+              bottom = bottomOf(to, cols);
+            }
+          }
         } else if ((b & KIND_MASK) === WATER) {
           // 沉進水裡：沙和水交換位置；這一步沒沉下去也要保持醒著
           if (rand() < SINK_CHANCE) {
             cells[below] = v;
             cells[i] = b;
           }
+          motion[i] = 0;
           bottom = r + 1;
         } else if (kind === LOOSE) {
+          const speed = m & SPEED_MASK;
           let left: boolean;
           let right: boolean;
           if (v & WET) {
@@ -376,21 +433,42 @@ export function stepRegion(
             left = c > 0 && passable(cells[below - 1]);
             right = c < cols - 1 && passable(cells[below + 1]);
           }
-          if (!left && !right) continue;
-          const to =
-            left && right
-              ? rand() < 0.5
-                ? below - 1
-                : below + 1
-              : left
-                ? below - 1
-                : below + 1;
-          const t = cells[to];
-          cells[to] = v;
-          cells[i] = t;
-          bottom = r + 1;
-          if (to < below) lo = c - 1;
-          else hi = c + 1;
+          // 剛從空中掉下來的隨機選一邊；已經在滑的照原來的方向
+          const landing = speed > LAND_SPEED;
+          const goRight = speed === 0 || landing ? rand() < 0.5 : (m & GO_RIGHT) !== 0;
+          motion[i] = 0;
+          if (left || right) {
+            if (speed === 0 && rand() >= SLIDE_CHANCE) {
+              bottom = r + 1; // 還沒滑，但要保持醒著
+            } else {
+              const toRight = left && right ? goRight : right;
+              const to = toRight ? below + 1 : below - 1;
+              const next = Math.min(SPEED_UNIT, Math.max(SLIDE_START, speed * (landing ? LAND_KEEP : 1)) + SLIDE_GAIN);
+              const t = cells[to];
+              cells[to] = v;
+              cells[i] = t;
+              if (t === EMPTY) motion[to] = next | (toRight ? GO_RIGHT : 0);
+              bottom = r + 1;
+              if (toRight) hi = c + 1;
+              else lo = c - 1;
+            }
+          } else {
+            // 沒有坡可以滑：靠剩下的速度在平的地方滾，滾不動就停
+            const rest = Math.floor(landing ? Math.min(SPEED_UNIT, speed * LAND_KEEP) : speed) - ROLL_COST;
+            if (rest <= 0 || (v & WET) !== 0) continue;
+            const canLeft = c > 0 && cells[i - 1] === EMPTY;
+            const canRight = c < cols - 1 && cells[i + 1] === EMPTY;
+            const toRight = landing && canLeft !== canRight ? canRight : goRight;
+            if (!(toRight ? canRight : canLeft)) continue;
+            const to = toRight ? i + 1 : i - 1;
+            cells[to] = v;
+            cells[i] = EMPTY;
+            motion[to] = rest | (toRight ? GO_RIGHT : 0);
+            if (toRight) hi = c + 1;
+            else lo = c - 1;
+            // 順著掃描方向滾的，這一步不要再被掃到一次
+            if (toRight === dir > 0) c += dir;
+          }
         } else {
           continue;
         }
@@ -406,6 +484,8 @@ export function stepRegion(
   if (changed > 0) markRegion(out, minC, minR, maxC, maxR);
   return changed;
 }
+
+const bottomOf = (index: number, cols: number) => Math.floor(index / cols);
 
 /** 乾的鬆沙可以滑進去的格子：空的，或是水（跟水交換位置） */
 const passable = (cell: number) => cell === EMPTY || (cell & KIND_MASK) === WATER;
@@ -478,6 +558,7 @@ export function weatherStep(
  * dir > 0.3 只擠到右邊、dir < -0.3 只擠到左邊，否則擠到離得近的那一側
  * （那一側太窄、另一側比較寬時改擠到寬的那一側）；
  * 該側沒有空間（貼著邊界）就改擠到另一側，完全沒有空位的沙會被丟棄。
+ * 有給 eject 時，沙不直接放下，而是從緊貼著工具的地方交給 eject（水還是照原本的擠開）。
  * 回傳被移動的粒數。
  */
 export function displace(
@@ -489,17 +570,19 @@ export function displace(
   inside: Inside,
   dir: number,
   rand: Rand = Math.random,
-  dirty?: Region
+  dirty?: Region,
+  eject?: Eject
 ): number {
   const { cols, rows, cells } = g;
+  const spread = eject ? EJECT_SPREAD : DISPLACE_SPREAD;
   const cLo = Math.max(0, c0);
   const cHi = Math.min(cols - 1, c1);
   const rLo = Math.max(0, r0);
   const rHi = Math.min(rows - 1, r1);
   const mid = (c0 + c1) / 2;
   const rightLo = c1 + 1;
-  const rightHi = Math.min(cols - 1, c1 + DISPLACE_SPREAD);
-  const leftLo = Math.max(0, c0 - DISPLACE_SPREAD);
+  const rightHi = Math.min(cols - 1, c1 + spread);
+  const leftLo = Math.max(0, c0 - spread);
   const leftHi = c0 - 1;
   const rightRoom = rightHi - rightLo + 1;
   const leftRoom = leftHi - leftLo + 1;
@@ -538,7 +621,9 @@ export function displace(
           bestCol = tc;
         }
       }
-      if (bestRow >= 0) {
+      if (bestRow >= 0 && eject && !water) {
+        eject(v, bestCol, bestRow, r - bestRow, c);
+      } else if (bestRow >= 0) {
         cells[bestRow * cols + bestCol] = water ? v : LOOSE | (v & ~KIND_MASK);
         if (dirty) markRegion(dirty, bestCol, bestRow, bestCol, bestRow);
       }
