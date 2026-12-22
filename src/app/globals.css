@@ -5728,3 +5728,290 @@ body {
     box-shadow: inset 8px 0 0 #f0bf8c;
   }
 }
+
+/* 哄睡覺（版面跟診所共用；越後面越暗） */
+.sleep {
+  background: #cfc6f7;
+}
+.sleep-wall {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(transparent 78%, #b79ae0 78%),
+    radial-gradient(circle, rgb(255 255 255 / 0.4) 0 6px, transparent 7px) 0 0 / 56px 56px;
+}
+.sleep .clinic-head {
+  z-index: 6;
+  justify-content: center;
+}
+.sleep .clinic-title {
+  flex: none;
+}
+.sleep .clinic-steps {
+  gap: 4px;
+}
+.sleep .clinic-step {
+  width: clamp(36px, 10.5vw, 52px);
+  height: clamp(36px, 10.5vw, 52px);
+  padding: 5px;
+  border-radius: 14px;
+}
+.sleep .clinic-step[data-on] {
+  box-shadow: 0 0 0 3px #ffca3a;
+}
+.sleep .clinic-check {
+  width: 18px;
+  height: 18px;
+}
+.sleep-pals {
+  grid-area: stage / stage / tray / tray;
+  position: relative;
+  min-height: 0;
+  display: grid;
+  grid-template: repeat(4, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 10px 12px calc(14px + var(--sab));
+}
+.sleep-friend {
+  min-height: 0;
+  padding: 6px;
+  border-radius: 28px;
+  background: rgb(255 255 255 / 0.6);
+  transition: transform 0.12s;
+}
+.sleep-friend:active,
+.sleep-friend[data-on] {
+  background: #fff;
+  transform: scale(0.96);
+}
+.sleep-friend > .pal {
+  width: 100%;
+  height: 100%;
+}
+.sleep-brush,
+.sleep-bed {
+  position: relative;
+  touch-action: none;
+}
+.sleep-brush {
+  align-self: center;
+  width: min(100cqw, 100cqh * 152 / 136);
+  aspect-ratio: 152 / 136;
+}
+.sleep-bed {
+  width: min(94cqw, 100cqh * 300 / 330);
+  aspect-ratio: 300 / 330;
+}
+.sleep-brush > svg,
+.sleep-bed > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.sleep-brush > svg {
+  overflow: visible;
+}
+.sleep-demo {
+  animation: sleep-demo 2s ease-in-out infinite alternate;
+}
+@keyframes sleep-demo {
+  from {
+    transform: translate(74px, 104px);
+  }
+  to {
+    transform: translate(126px, 104px);
+  }
+}
+.sleep-shine {
+  animation: fade-lens 0.4s ease-out;
+}
+.sleep-window {
+  position: absolute;
+  top: 2%;
+  left: 5%;
+  width: clamp(88px, min(28cqw, 38cqh), 170px);
+}
+.sleep-lamp {
+  position: absolute;
+  top: 0;
+  right: 5%;
+  width: clamp(92px, min(28cqw, 38cqh), 150px);
+  transform-origin: 50% -200px;
+}
+.sleep-lamp > svg {
+  display: block;
+  overflow: visible;
+}
+.sleep-lamp[data-now] {
+  z-index: 5;
+  animation: sleep-sway 1.6s ease-in-out infinite;
+}
+.sleep-lamp[data-now][data-swing] {
+  animation: sleep-sway 0.5s ease-in-out infinite;
+}
+@keyframes sleep-sway {
+  0%,
+  100% {
+    transform: rotate(-2deg);
+  }
+  50% {
+    transform: rotate(2deg);
+  }
+}
+.sleep-blanket {
+  transition: transform 0.18s ease-out;
+}
+.sleep-up {
+  animation: sleep-up 0.8s ease-in-out infinite alternate;
+}
+@keyframes sleep-up {
+  to {
+    transform: translateY(-14px);
+  }
+}
+.sleep-hand {
+  animation: sleep-hand 0.4s ease-out;
+}
+.sleep-hand[data-hint] {
+  animation: sleep-hand 1s ease-in-out infinite;
+}
+@keyframes sleep-hand {
+  0%,
+  100% {
+    transform: none;
+  }
+  40% {
+    transform: translateY(12px) scale(0.9);
+  }
+}
+.sleep-breath {
+  transform-box: view-box;
+  transform-origin: 150px 330px;
+  animation: sleep-breath 4.5s ease-in-out infinite alternate;
+}
+@keyframes sleep-breath {
+  to {
+    transform: scale(1.012, 1.02);
+  }
+}
+.sleep-books {
+  align-items: center;
+}
+.sleep-book {
+  width: clamp(96px, 28vw, 150px);
+  text-align: center;
+  font-size: 1.05rem;
+  font-weight: 900;
+}
+.sleep-story {
+  display: block;
+  padding: 12px 12px calc(12px + var(--sab));
+  touch-action: none;
+}
+.sleep-page {
+  display: block;
+  animation: fade-lens 0.35s ease-out;
+}
+.sleep-page > svg {
+  display: block;
+  width: min(100%, 62dvh);
+  margin-inline: auto;
+  border-radius: 18px;
+}
+.sleep-page > span {
+  display: block;
+  padding: 10px 60px 4px 8px;
+  text-align: left;
+  font-size: 1.35rem;
+  font-weight: 900;
+  line-height: 1.35;
+  min-height: 2.7em;
+}
+.sleep-next {
+  position: absolute;
+  right: 16px;
+  bottom: calc(18px + var(--sab));
+  width: 48px;
+  animation:
+    bounce-in 0.4s ease-out 1.1s backwards,
+    clinic-hint 1.2s ease-in-out 5s infinite;
+}
+.sleep-dark {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: #0b1030;
+  pointer-events: none;
+  transition: opacity 1.4s;
+}
+.sleep-night {
+  position: absolute;
+  inset: 0;
+  z-index: 21;
+  pointer-events: none;
+  animation: fade-lens 2s ease-out;
+}
+.sleep-night > p {
+  position: absolute;
+  top: 34%;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  color: #ffe48a;
+  font-size: 2.6rem;
+  font-weight: 900;
+}
+.sleep-night > p > svg {
+  width: 56px;
+}
+.sleep-stars > i {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ffe48a;
+  animation: sleep-star 4s ease-in-out infinite;
+}
+@keyframes sleep-star {
+  50% {
+    opacity: 0.2;
+  }
+}
+@media (orientation: landscape) {
+  .sleep-pals {
+    grid-template: repeat(2, minmax(0, 1fr)) / repeat(4, minmax(0, 1fr));
+  }
+  .sleep .clinic-step {
+    width: 48px;
+    height: 48px;
+  }
+  .sleep-books {
+    grid-template-columns: auto;
+  }
+  .sleep-book {
+    width: clamp(76px, 22dvh, 150px);
+  }
+  .sleep-story {
+    width: calc(48vw + var(--sar));
+    display: flex;
+    align-items: center;
+    padding: calc(8px + var(--sat)) calc(14px + var(--sar)) calc(8px + var(--sab)) 14px;
+  }
+  .sleep-page {
+    width: 100%;
+  }
+  .sleep-page > svg {
+    width: min(100%, 98dvh);
+  }
+  .sleep .clinic-head {
+    justify-content: flex-start;
+  }
+  .sleep-night > p {
+    right: auto;
+    left: calc(var(--sal) + 5%);
+    top: 60%;
+  }
+}

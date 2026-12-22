@@ -7,7 +7,7 @@ import { PAL_H, PAL_W, type PalId, type Pt } from "@/lib/sisters/pals";
  */
 
 export type Mouth = "smile" | "open" | "chew" | "laugh" | "sad";
-export type Eyes = "open" | "happy" | "sad";
+export type Eyes = "open" | "happy" | "sad" | "sleepy" | "closed";
 
 interface Look {
   /** 身體、深一點的（耳朵內側、斑紋）、肚子和嘴邊 */
@@ -125,6 +125,15 @@ function Marks({ id, c }: { id: PalId; c: Look }) {
 
 function Eye({ x, eyes, look }: { x: number; eyes: Eyes; look: Pt }) {
   if (eyes === "happy") return <path d={`M${x - 10} 70q10-13 20 0`} fill="none" stroke={INK} strokeWidth="5" strokeLinecap="round" />;
+  if (eyes === "closed") return <path d={`M${x - 10} 66q10 12 20 0`} fill="none" stroke={INK} strokeWidth="5" strokeLinecap="round" />;
+  if (eyes === "sleepy")
+    return (
+      <>
+        <path d={`M${x - 11} 67h22a11 11 0 0 1-22 0z`} fill="#fff" />
+        <path d={`M${x - 7} 67h14a7 7 0 0 1-14 0z`} fill={INK} />
+        <path d={`M${x - 12} 67h24`} stroke={INK} strokeWidth="5" strokeLinecap="round" />
+      </>
+    );
   return (
     <>
       <circle cx={x} cy="67" r="11" fill="#fff" />

@@ -114,6 +114,17 @@ export const sisterSfx = {
       for (let i = 0; i < 7; i++) tone(ctx, out, { from: 300 + ((i * 7) % 5) * 90, to: 150, at: 0.12 + i * 0.1, dur: 0.1, vol: 0.32 });
     });
   },
+  /** 關燈的開關 */
+  click() {
+    play("click", 100, (ctx, out) => {
+      hiss(ctx, out, { filter: "bandpass", from: 2200, to: 1500, q: 2, dur: 0.03, vol: 0.4 });
+      tone(ctx, out, { from: 420, to: 240, dur: 0.06, vol: 0.2 });
+    });
+  },
+  /** 輕輕拍 */
+  pat() {
+    play("pat", 80, (ctx, out) => tone(ctx, out, { from: 130, to: 70, dur: 0.16, vol: 0.5 }));
+  },
   cough() {
     play("cough", 400, (ctx, out) => {
       for (const at of [0, 0.32]) {

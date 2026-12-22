@@ -50,7 +50,7 @@ export function bathStep(s: BathState): BathStep | null {
 }
 
 /** 點到線段的距離：手指滑很快時中間的也算摸到 */
-function distToMove(p: Pt, a: Pt, b: Pt): number {
+export function distToMove(p: Pt, a: Pt, b: Pt): number {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const len = dx * dx + dy * dy;
