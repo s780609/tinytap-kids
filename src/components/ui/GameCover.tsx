@@ -9,6 +9,7 @@ import { ToolOn, BandaidOn } from "@/components/sisters/ClinicArt";
 import { FoodPicture } from "@/components/sisters/FoodArt";
 import { SpotArt, TubFront } from "@/components/sisters/BathArt";
 import { wearOf } from "@/components/sisters/DressArt";
+import { Animal, BubbleArt } from "@/components/sisters/BubbleArt";
 import { MarketScene } from "@/components/sisters/MarketArt";
 import { Flower, WateringCan } from "@/components/sisters/GardenArt";
 import { Bed } from "@/components/sisters/SleepArt";
@@ -800,6 +801,29 @@ function Garden() {
   );
 }
 
+function Bubbles() {
+  const ball = (x: number, y: number, d: number, tint: number, animal: string | null) => (
+    <foreignObject x={x} y={y} width={d} height={d}>
+      <div className="bub-ball bub-cover">
+        <BubbleArt animal={animal} tint={tint} />
+      </div>
+    </foreignObject>
+  );
+  return (
+    <>
+      <Bg fill="#A9E0FA" />
+      <path d="M0 122q80-20 160 0v38H0z" fill="#8FD67E" />
+      {ball(48, 22, 66, 0, "cat")}
+      {ball(4, 62, 44, 1, "duck")}
+      {ball(118, 58, 36, 2, null)}
+      {ball(112, 14, 22, 1, null)}
+      <svg x="94" y="96" width="48" height="48" viewBox="0 0 100 100">
+        <Animal name="elephant" />
+      </svg>
+    </>
+  );
+}
+
 function Clinic() {
   return (
     <>
@@ -825,6 +849,7 @@ const COVERS: Record<string, () => ReactNode> = {
   "/sisters/dress": Dress,
   "/sisters/party": Party,
   "/sisters/put": Put,
+  "/sisters/bubbles": Bubbles,
   "/sisters/sleep": Sleep,
   "/sisters/garden": Garden,
   "/sisters/market": Market,

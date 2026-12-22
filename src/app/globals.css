@@ -6198,3 +6198,171 @@ body {
     margin-left: clamp(100px, 34dvh, 170px);
   }
 }
+
+/* 泡泡動物 */
+.bub {
+  position: fixed;
+  inset: 0;
+  padding-top: var(--sat);
+  overflow: hidden;
+  touch-action: none;
+}
+.bub-ball {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  will-change: transform;
+}
+.bub-ball[data-animal] {
+  z-index: 2;
+}
+.bub-cover {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+.bub-back,
+.bub-front {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.bub-rider {
+  position: absolute;
+  inset: 15%;
+}
+.bub-rider > svg,
+.bub-still > svg,
+.bub-hop > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.bub-ball > .bub-rider {
+  animation: garden-sway 1.6s ease-in-out infinite alternate;
+}
+.bub-splash {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  animation: bub-splash 0.45s ease-out both;
+}
+@keyframes bub-splash {
+  from {
+    transform: scale(0.5);
+  }
+  to {
+    transform: scale(1.25);
+    opacity: 0;
+  }
+}
+.bub-ground {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  justify-items: center;
+  gap: 2px;
+  padding: 10px calc(8px + var(--sar)) calc(8px + var(--sab)) calc(8px + var(--sal));
+  border-radius: 50% 50% 0 0 / 26px 26px 0 0;
+}
+.bub-seat {
+  position: relative;
+  width: clamp(84px, min(29vw, 14dvh), 132px);
+  aspect-ratio: 1;
+}
+/* 空位：草地上的小圓圈 */
+.bub-seat::before {
+  content: "";
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  bottom: 6%;
+  height: 24%;
+  border-radius: 50%;
+  background: rgb(36 90 60 / 0.16);
+}
+.bub-lander,
+.bub-still,
+.bub-hop {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+.bub-lander {
+  z-index: 6;
+  animation: bub-land 0.95s both;
+}
+@keyframes bub-land {
+  0% {
+    transform: translate(var(--dx), var(--dy)) rotate(-14deg);
+    animation-timing-function: ease-in;
+  }
+  65% {
+    transform: none;
+    animation-timing-function: ease-out;
+  }
+  75% {
+    transform: translateY(8%) scale(1.14, 0.82);
+    animation-timing-function: ease-out;
+  }
+  88% {
+    transform: translateY(-12%);
+    animation-timing-function: ease-in;
+  }
+  100% {
+    transform: none;
+  }
+}
+.bub-hop {
+  animation: bub-hop 0.45s ease-out;
+}
+@keyframes bub-hop {
+  40% {
+    transform: translateY(-34%) rotate(8deg);
+  }
+}
+.bub[data-phase="party"] .bub-lander {
+  animation: bub-dance 0.46s ease-in-out infinite alternate;
+  animation-delay: calc(var(--i) * -0.23s);
+}
+@keyframes bub-dance {
+  from {
+    transform: rotate(-9deg);
+  }
+  to {
+    transform: translateY(-9%) rotate(9deg);
+  }
+}
+.bub-lift {
+  position: absolute;
+  inset: -14%;
+  animation: bounce-in 0.4s ease-out;
+}
+.bub[data-phase="away"] .bub-lander {
+  animation: bub-away 2.5s ease-in calc(0.4s + var(--i) * 0.09s) both;
+}
+@keyframes bub-away {
+  30% {
+    transform: translate(6px, -14dvh);
+  }
+  60% {
+    transform: translate(-8px, -50dvh);
+  }
+  100% {
+    transform: translate(4px, -125dvh);
+  }
+}
+@media (orientation: landscape) {
+  .bub-ground {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .bub-seat {
+    width: clamp(84px, min(14vw, 24dvh), 150px);
+  }
+}
