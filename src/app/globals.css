@@ -6540,22 +6540,36 @@ body {
 .home-who[data-many] {
   flex-grow: 1.8;
 }
-/* 小手機直拿：三區照排數分高度，封面才不會被壓扁 */
+/* 小手機直拿：區名直著放在左邊，高度都留給封面 */
 @media (orientation: portrait) and (max-height: 760px) {
   .home-who {
-    min-height: 112px;
-    gap: 4px;
+    flex-direction: row;
+    min-height: 84px;
+    gap: 8px;
+  }
+  .home-who[data-many] {
+    min-height: 172px;
+    flex-grow: 2;
   }
   .home-who > h2 {
-    padding: 1px 14px 2px;
+    align-self: stretch;
+    display: grid;
+    place-items: center;
+    padding: 0 3px;
+    border-radius: 14px;
     font-size: 1rem;
+    writing-mode: vertical-rl;
+  }
+  .home-who > div,
+  .home-who[data-many] > div {
+    gap: 8px;
   }
 }
 .home-who[data-many] > div {
   grid-auto-flow: row;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   grid-auto-rows: minmax(0, 1fr);
-  gap: 8px 12px;
+  gap: 8px;
 }
 .home-who[data-many] > div > * {
   grid-column: span 2;
@@ -6946,5 +6960,193 @@ body {
   }
   .train-pickcar {
     width: clamp(84px, 24dvh, 130px);
+  }
+}
+
+/* 疊高高 */
+.stack {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template: "stage" minmax(0, 1fr) "tray" auto / minmax(0, 1fr);
+  padding: calc(var(--sat) + 12px) var(--sar) 0 var(--sal);
+  background: #fff0c9;
+  --floor: #f58d6b;
+}
+.stack[data-set="burger"] {
+  background: #ffe0dc;
+  --floor: #6cc4a8;
+}
+.stack[data-set="cake"] {
+  background: #e9e0ff;
+  --floor: #f59cbd;
+}
+.stack[data-set="animals"] {
+  background: #c6ecfb;
+  --floor: #8fd67e;
+}
+.stack-stage {
+  grid-area: stage;
+  position: relative;
+  min-height: 0;
+  margin-bottom: -28px;
+  padding-bottom: 28px;
+  touch-action: none;
+}
+.stack-stage > svg {
+  position: absolute;
+  inset: 0 0 28px;
+  width: 100%;
+  height: calc(100% - 28px);
+  overflow: visible;
+  transition: opacity 0.4s;
+}
+.stack[data-phase="out"] .stack-roll,
+.stack[data-phase="out"] .stack-pal {
+  opacity: 0;
+}
+.stack-roll,
+.stack-pal {
+  transition: opacity 0.4s;
+}
+.stack-floor {
+  fill: var(--floor);
+}
+.stack-land {
+  animation: stack-land 0.75s ease-out both;
+}
+/* 先歪歪的，再自己扶正 */
+@keyframes stack-land {
+  0% {
+    transform: translate(var(--tilt), -16px) rotate(var(--r));
+  }
+  25% {
+    transform: translate(var(--tilt), 0) rotate(var(--r));
+  }
+  70% {
+    transform: translate(calc(var(--tilt) * -0.12), 0) rotate(calc(var(--r) * -0.2));
+  }
+  100% {
+    transform: none;
+  }
+}
+/* 越上面晃得越多 */
+.stack-sway {
+  animation: stack-sway 1.1s ease-in-out;
+}
+@keyframes stack-sway {
+  20% {
+    transform: translateX(var(--a));
+  }
+  45% {
+    transform: translateX(calc(var(--a) * -0.8));
+  }
+  70% {
+    transform: translateX(calc(var(--a) * 0.4));
+  }
+  88% {
+    transform: translateX(calc(var(--a) * -0.15));
+  }
+}
+.stack[data-phase="full"] .stack-sway {
+  animation: stack-sway 1.8s ease-in-out infinite;
+}
+.stack-roll {
+  animation: stack-roll var(--t) cubic-bezier(0.3, 0.1, 0.5, 1) both;
+}
+@keyframes stack-roll {
+  to {
+    transform: translateX(var(--dx));
+  }
+}
+.stack-drop {
+  animation: stack-drop calc(var(--t) * 1.5) both;
+}
+@keyframes stack-drop {
+  0% {
+    animation-timing-function: ease-in;
+  }
+  60% {
+    transform: translateY(var(--dy));
+    animation-timing-function: ease-out;
+  }
+  78% {
+    transform: translateY(calc(var(--dy) + var(--up)));
+    animation-timing-function: ease-in;
+  }
+  100% {
+    transform: translateY(var(--dy));
+  }
+}
+.stack-turn {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: stack-turn var(--t) linear both;
+}
+@keyframes stack-turn {
+  to {
+    transform: rotate(var(--turn));
+  }
+}
+.stack-cheer {
+  animation: stack-cheer 0.4s ease-in-out infinite alternate;
+}
+@keyframes stack-cheer {
+  to {
+    transform: translateY(-22px);
+  }
+}
+.stack-push {
+  animation: stack-push 0.6s ease-in-out infinite alternate;
+}
+@keyframes stack-push {
+  to {
+    transform: translateX(16px);
+  }
+}
+.stack-item {
+  width: clamp(92px, min(31vw, 17dvh), 150px);
+  aspect-ratio: 1;
+}
+.stack-item svg {
+  overflow: visible;
+}
+/* 疊好就把桌子收起來，看大家倒下來 */
+.stack-tray {
+  transition: transform 0.45s ease-in-out;
+}
+.stack:not([data-phase="play"]) .stack-tray {
+  transform: translateY(110%);
+}
+.stack-item.drag-item {
+  animation: stack-new 0.35s ease-out;
+}
+@keyframes stack-new {
+  from {
+    opacity: 0;
+  }
+}
+@media (orientation: landscape) {
+  .stack {
+    grid-template: "stage tray" minmax(0, 1fr) / minmax(0, 1fr) auto;
+  }
+  .stack-stage {
+    margin: 0 -28px 0 0;
+    padding: 0 28px 0 0;
+  }
+  .stack-stage > svg {
+    inset: 0 28px 0 0;
+    width: calc(100% - 28px);
+    height: 100%;
+  }
+  .stack-tray {
+    grid-template-columns: auto;
+  }
+  .stack:not([data-phase="play"]) .stack-tray {
+    transform: translateX(110%);
+  }
+  .stack-item {
+    width: clamp(92px, 28dvh, 150px);
   }
 }

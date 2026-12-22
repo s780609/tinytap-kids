@@ -11,6 +11,7 @@ import { SpotArt, TubFront } from "@/components/sisters/BathArt";
 import { wearOf } from "@/components/sisters/DressArt";
 import { Animal, BubbleArt } from "@/components/sisters/BubbleArt";
 import { Car, Engine } from "@/components/sisters/TrainArt";
+import { Piece } from "@/components/sisters/StackArt";
 import { MarketScene } from "@/components/sisters/MarketArt";
 import { Flower, WateringCan } from "@/components/sisters/GardenArt";
 import { Bed } from "@/components/sisters/SleepArt";
@@ -802,6 +803,25 @@ function Garden() {
   );
 }
 
+function Stack() {
+  const at = (x: number, y: number, r: number, id: "star" | "drum" | "dots" | "arch" | "roof") => (
+    <g transform={`translate(${x} ${y}) rotate(${r}) scale(.48)`}>
+      <Piece id={id} />
+    </g>
+  );
+  return (
+    <>
+      <Bg fill="#FFF0C9" />
+      <path d="M-80 114h320v80H-80z" fill="#F58D6B" />
+      {at(80, 120, 0, "arch")}
+      {at(82, 96, 4, "star")}
+      {at(79, 72, -4, "roof")}
+      {at(18, 122, 0, "drum")}
+      {at(146, 122, 0, "dots")}
+    </>
+  );
+}
+
 function Train() {
   return (
     <>
@@ -892,6 +912,7 @@ const COVERS: Record<string, () => ReactNode> = {
   "/sisters/party": Party,
   "/sisters/put": Put,
   "/sisters/bubbles": Bubbles,
+  "/sisters/stack": Stack,
   "/sisters/train": Train,
   "/sisters/sleep": Sleep,
   "/sisters/garden": Garden,
