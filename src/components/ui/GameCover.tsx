@@ -9,6 +9,7 @@ import { ToolOn, BandaidOn } from "@/components/sisters/ClinicArt";
 import { FoodPicture } from "@/components/sisters/FoodArt";
 import { SpotArt, TubFront } from "@/components/sisters/BathArt";
 import { wearOf } from "@/components/sisters/DressArt";
+import { ClothDefs, GarmentArt, Needle, Scissors } from "@/components/sisters/TailorArt";
 import { Cake } from "@/components/sisters/PartyArt";
 import { PalBody } from "@/components/sisters/PalArt";
 import { DINO_STYLE } from "@/lib/hatch/hatch";
@@ -694,6 +695,25 @@ function Party() {
   );
 }
 
+function Tailor() {
+  return (
+    <>
+      <ClothDefs />
+      <Bg fill="#3FA79F" />
+      <path d="M0 40h160M0 80h160M0 120h160M40 0v160M80 0v160M120 0v160" stroke="#5DBBB3" strokeWidth="2" />
+      <At x={8} y={-46} s={0.72}>
+        <GarmentArt g={{ style: "dress", cloth: 0, decos: [{ kind: 1, x: 100, y: 160 }, { kind: 3, x: 76, y: 192 }, { kind: 3, x: 124, y: 192 }] }} />
+      </At>
+      <g transform="translate(106 44) rotate(145)">
+        <Scissors />
+      </g>
+      <g transform="translate(60 136) scale(.7)">
+        <Needle />
+      </g>
+    </>
+  );
+}
+
 function Clinic() {
   return (
     <>
@@ -718,6 +738,7 @@ const COVERS: Record<string, () => ReactNode> = {
   "/sisters/clinic": Clinic,
   "/sisters/dress": Dress,
   "/sisters/party": Party,
+  "/sisters/tailor": Tailor,
   "/baby/balloons": Balloons,
   "/baby/piano": Piano,
   "/baby/animals": AnimalKeys,

@@ -88,6 +88,13 @@ export const sisterSfx = {
       tone(ctx, out, { from: f / 2, dur: dur + 0.1, vol: 0.12 });
     });
   },
+  /** 剪刀喀嚓 */
+  snip() {
+    play("snip", 130, (ctx, out) => {
+      hiss(ctx, out, { filter: "bandpass", from: 3200, to: 5200, q: 2.4, dur: 0.05, vol: 0.34 });
+      hiss(ctx, out, { filter: "highpass", from: 4200, at: 0.06, dur: 0.035, vol: 0.26 });
+    });
+  },
   cough() {
     play("cough", 400, (ctx, out) => {
       for (const at of [0, 0.32]) {

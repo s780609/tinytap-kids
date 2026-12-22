@@ -4204,6 +4204,10 @@ body {
     gap: 16px;
     max-height: 460px;
   }
+  /* 橫拿三組並排，照張數分寬度，每張一樣寬 */
+  .home-who {
+    flex-grow: var(--n);
+  }
 }
 /* 四個模式：窄螢幕把年紀放到下面一行 */
 @media (max-width: 560px) {
@@ -5326,5 +5330,174 @@ body {
     flex-direction: column;
     width: 112px;
     text-align: center;
+  }
+}
+
+/* 小小裁縫（版面跟診所共用） */
+.tailor {
+  background: #ffe9d6;
+}
+.tailor-wall {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(90deg, #ffe0c4 0 26px, transparent 26px 52px);
+}
+.tailor .clinic-head {
+  z-index: 6;
+  justify-content: center;
+}
+.tailor .clinic-title {
+  flex: none;
+}
+/* 直拿時客人在桌子後面探頭看（橫拿沒有位子） */
+.tailor[data-making] .clinic-stage {
+  flex-direction: column;
+  align-items: center;
+}
+.tailor-watch {
+  width: min(52cqw, (100cqh - 80cqw) * 0.8);
+  margin-bottom: -10px;
+}
+.tailor-mat {
+  position: relative;
+  flex: none;
+  width: min(100cqw - 16px, (100cqh - 16px) * var(--ratio));
+  padding: 6px;
+  border-radius: 28px;
+  background:
+    linear-gradient(#5dbbb3 2px, transparent 2px) 0 0 / 32px 32px,
+    linear-gradient(90deg, #5dbbb3 2px, transparent 2px) 0 0 / 32px 32px,
+    #3fa79f;
+  box-shadow: 0 6px 0 #2a7f78;
+  touch-action: none;
+}
+.tailor-mat > svg {
+  display: block;
+  width: 100%;
+  pointer-events: none;
+}
+.tailor-scrap {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition:
+    opacity 0.6s,
+    transform 0.6s;
+}
+.tailor-scrap[data-off] {
+  opacity: 0;
+  transform: scale(1.15);
+}
+.tailor-piece {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tailor-piece 0.4s ease-out;
+}
+@keyframes tailor-piece {
+  40% {
+    transform: scale(1.06);
+  }
+}
+/* 虛線往要剪的方向流動 */
+.tailor-line {
+  animation: tailor-line 0.8s linear infinite;
+}
+.tailor-line[data-back] {
+  animation-direction: reverse;
+}
+@keyframes tailor-line {
+  to {
+    stroke-dashoffset: -13;
+  }
+}
+.tailor-glow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: clinic-pulse 0.6s ease-in-out infinite alternate;
+}
+.tailor-blade {
+  transform-origin: -31px 0;
+  transform: rotate(8deg);
+}
+.tailor-scissors[data-snip] .tailor-blade {
+  animation: tailor-snip 0.13s ease-in-out infinite alternate;
+}
+@keyframes tailor-snip {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(17deg);
+  }
+}
+.tailor-needle {
+  animation: tailor-needle 0.5s ease-in-out infinite alternate;
+}
+@keyframes tailor-needle {
+  from {
+    transform: translate(5px, -10px);
+  }
+}
+.tailor-pick > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.tailor-pick:active {
+  transform: scale(0.93);
+}
+.tailor .tailor-done {
+  position: absolute;
+  right: 12px;
+  top: 56px;
+  font-size: 1.15rem;
+}
+.tailor-hanger {
+  padding: 12px;
+}
+.tailor .tailor-rack {
+  grid-template: repeat(2, auto) / none;
+  grid-auto-flow: column;
+  justify-content: start;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+}
+.tailor-new {
+  grid-row: span 2;
+  height: 100%;
+  aspect-ratio: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 24px;
+  background: #ffca3a;
+  font-weight: 900;
+}
+@media (orientation: landscape) {
+  .tailor-watch {
+    display: none;
+  }
+  .tailor .tailor-done {
+    top: 4px;
+  }
+  .tailor .clinic-head {
+    justify-content: flex-start;
+  }
+  .tailor[data-making] {
+    grid-template-columns: minmax(0, 1fr) 0;
+  }
+  .tailor .tailor-rack {
+    grid-template: none / repeat(2, auto);
+    grid-auto-flow: row;
+    align-content: start;
+    overflow: hidden auto;
+    max-height: 100dvh;
+  }
+  .tailor-new {
+    grid-row: auto;
+    grid-column: span 2;
+    width: 100%;
+    height: auto;
+    min-height: 88px;
   }
 }
