@@ -76,6 +76,8 @@ export interface SandGrid {
   cells: Uint8Array;
   /** 每格沙粒的速度與方向，見 SPEED_MASK / GO_RIGHT */
   motion: Uint8Array;
+  /** 牆的斜度（機關的木板用）：-1 / 1 是上面的沙會往左 / 往右溜，0 是平的。沒給就全部是平的 */
+  slide?: Int8Array;
 }
 
 /**
@@ -264,7 +266,7 @@ export function stepRegion(
   out: Region
 ): number {
   if (regionIsEmpty(region)) return 0;
-  const { cols, rows, cells, motion } = g;
+  const { cols, rows, cells, motion, slide } = g;
   const cLo = Math.max(0, region.c0 - WAKE_COLS);
   const cHi = Math.min(cols - 1, region.c1 + WAKE_COLS);
   const rLo = Math.max(0, region.r0 - WAKE_ROWS_UP);
@@ -452,6 +454,16 @@ export function stepRegion(
               if (toRight) hi = c + 1;
               else lo = c - 1;
             }
+          } else if (slide && slide[below] !== 0) {
+            // 木板很滑：再緩的坡也會往低的那邊溜
+            const side = slide[below];
+            if (c + side < 0 || c + side >= cols || cells[i + side] !== EMPTY) continue;
+            cells[i + side] = v;
+            cells[i] = EMPTY;
+            motion[i + side] = SLIDE_START | (side > 0 ? GO_RIGHT : 0);
+            if (side > 0) hi = c + 1;
+            else lo = c - 1;
+            if (side === dir) c += dir;
           } else {
             // 沒有坡可以滑：靠剩下的速度在平的地方滾，滾不動就停
             const rest = Math.floor(landing ? Math.min(SPEED_UNIT, speed * LAND_KEEP) : speed) - ROLL_COST;

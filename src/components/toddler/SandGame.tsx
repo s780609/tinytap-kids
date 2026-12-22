@@ -1,18 +1,56 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import HoldButton from "@/components/ui/HoldButton";
 import { Icon } from "@/components/ui/icons";
+import { Segmented } from "@/components/ui/kit";
 import { toneVars } from "@/components/ui/tones";
 import { audioManager } from "@/lib/audio/AudioManager";
 import { useSettings } from "@/lib/settings/SettingsContext";
 import { buzz } from "@/lib/utils/haptics";
+import MachineGame from "./sand/MachineGame";
 import { Sandbox } from "./sand/sandbox";
 import ToolIcon from "./sand/ToolIcon";
 import { TOOL_GROUPS, type SandTool, type ToolGroup } from "./sand/tools";
 
+type Mode = "free" | "machine";
+
+/** 玩沙沙：自由玩沙，或是畫木板的沙子機關 */
 export default function SandGame() {
   const { settings } = useSettings();
+  const [mode, setMode] = useState<Mode>("free");
+
+  useEffect(() => {
+    audioManager.init();
+    audioManager.setVolume(settings.volume);
+  }, [settings.volume]);
+
+  const modeSwitch = (
+    <Segmented
+      label="玩法"
+      tone="orange"
+      value={mode}
+      onChange={(m) => {
+        setMode(m);
+        audioManager.pop();
+        buzz();
+      }}
+      options={[
+        { value: "free", label: "玩沙" },
+        { value: "machine", label: "機關" },
+      ]}
+    />
+  );
+  // 去玩機關時沙盤只是藏起來，回來城堡還在
+  return (
+    <>
+      <FreeSand modeSwitch={modeSwitch} active={mode === "free"} />
+      {mode === "machine" && <MachineGame modeSwitch={modeSwitch} />}
+    </>
+  );
+}
+
+function FreeSand({ modeSwitch, active }: { modeSwitch: ReactNode; active: boolean }) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sandboxRef = useRef<Sandbox | null>(null);
@@ -22,11 +60,6 @@ export default function SandGame() {
     Object.fromEntries(TOOL_GROUPS.map((g) => [g.id, g.tools[0].id]))
   );
   const held = picked[group.id];
-
-  useEffect(() => {
-    audioManager.init();
-    audioManager.setVolume(settings.volume);
-  }, [settings.volume]);
 
   useEffect(() => {
     const wrapper = wrapperRef.current;
@@ -43,6 +76,10 @@ export default function SandGame() {
       sandboxRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    if (sandboxRef.current) sandboxRef.current.paused = !active;
+  }, [active]);
 
   useEffect(() => {
     const tool = group.tools.find((t) => t.id === held);
@@ -74,7 +111,7 @@ export default function SandGame() {
   const onPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => sandboxRef.current?.up(e.pointerId);
 
   return (
-    <div className="sandbox">
+    <div className="sandbox" style={active ? undefined : { display: "none" }}>
       <div ref={wrapperRef} className="relative min-w-0 min-h-0 overflow-hidden">
         <canvas
           ref={canvasRef}
@@ -86,6 +123,7 @@ export default function SandGame() {
           onPointerCancel={onPointerUp}
           onContextMenu={(e) => e.preventDefault()}
         />
+        <div className="sandbox-mode">{modeSwitch}</div>
         {/* 要按住才會重來：蓋好的城堡不會被亂按弄不見 */}
         <HoldButton
           onHold={() => sandboxRef.current?.reset()}

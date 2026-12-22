@@ -17,7 +17,6 @@ import {
   LOOSE,
   makeRegion,
   markAll,
-  PACKED,
   packBelow,
   pourWater,
   regionIsEmpty,
@@ -31,7 +30,6 @@ import {
   unionRegion,
   WATER,
   weatherStep,
-  WET,
   type SandGrid,
   type ToolProfile,
 } from "@/lib/sand/sandGrid";
@@ -61,8 +59,8 @@ import {
   drawSun,
   drawToy,
   drawWateringCan,
-  DYE_COLORS,
 } from "./sandSprites";
+import { GRAIN_CSS, PALETTE, SAND_COLORS } from "./sandPalette";
 import type { Action, Mode } from "./tools";
 
 interface Geometry {
@@ -143,59 +141,7 @@ const SPARKLE_TICKS = 40;
 const RAINBOW_AFTER_TICKS = 900;
 const RAINBOW_TICKS = 480;
 
-const SAND_COLORS = ["#E9CB96", "#DDBB83", "#F3DCAE", "#D6B27C"];
-const WATER_COLORS = ["#4FC3F7", "#42A5F5", "#64B5F6", "#29B6F6"];
-const PACKED_SHADE = 0.9; // 紮實沙顏色深一點
-const DYE_SHADES = [1, 0.93, 1.08, 0.87];
-const WET_SHADE = [0.74, 0.66, 0.6]; // 濕沙：變深、偏棕
-const WATER_ALPHA = 205;
 const SPARKLE_COLORS = ["#FFF59D", "#FFFFFF", "#FFD54F", "#81D4FA"];
-
-/** 格子位元組 → 像素顏色（ImageData 的 little-endian ABGR）；空格與牆為透明 */
-const PALETTE = (() => {
-  const pal = new Uint32Array(256);
-  const abgr = (r: number, g: number, b: number, a: number) =>
-    ((a << 24) | (b << 16) | (g << 8) | r) >>> 0;
-  const kinds: [number, number][] = [
-    [LOOSE, 1],
-    [PACKED, PACKED_SHADE],
-  ];
-  for (let tint = 0; tint < TINT_COUNT; tint++) {
-    const hex = parseInt(SAND_COLORS[tint].slice(1), 16);
-    for (const [kind, k] of kinds) {
-      const r = ((hex >> 16) & 255) * k;
-      const g = ((hex >> 8) & 255) * k;
-      const b = (hex & 255) * k;
-      pal[kind | (tint << 3)] = abgr(Math.round(r), Math.round(g), Math.round(b), 255);
-      pal[kind | (tint << 3) | WET] = abgr(
-        Math.round(r * WET_SHADE[0]),
-        Math.round(g * WET_SHADE[1]),
-        Math.round(b * WET_SHADE[2]),
-        255
-      );
-      // 染色沙：四種深淺都從同一個顏色調出來
-      DYE_COLORS.forEach((color, i) => {
-        const dye = parseInt(color.slice(1), 16);
-        const shade = k * DYE_SHADES[tint];
-        const c = [(dye >> 16) & 255, (dye >> 8) & 255, dye & 255].map((v) => Math.min(255, Math.round(v * shade)));
-        const cell = kind | (tint << 3) | ((i + 1) << 6);
-        pal[cell] = abgr(c[0], c[1], c[2], 255);
-        pal[cell | WET] = abgr(Math.round(c[0] * 0.72), Math.round(c[1] * 0.72), Math.round(c[2] * 0.76), 255);
-      });
-    }
-    const water = parseInt(WATER_COLORS[tint].slice(1), 16);
-    pal[WATER | (tint << 3)] = abgr(
-      (water >> 16) & 255,
-      (water >> 8) & 255,
-      water & 255,
-      WATER_ALPHA
-    );
-  }
-  return pal;
-})();
-
-/** 飛在空中的沙用的 CSS 顏色，跟格子裡同一種沙一模一樣 */
-const GRAIN_CSS = Array.from(PALETTE, (c) => `rgb(${c & 255},${(c >> 8) & 255},${(c >> 16) & 255})`);
 
 /** 工具塑形面最深處（px，相對底緣），用來避免工具壓穿桌面；倒扣模具為 0 */
 const TOOL_MAX_DEPTH = new Map(
@@ -268,26 +214,28 @@ const toolShape = (g: Geometry, m: Mode, x: number, y: number) =>
       ? handShape(g, x, y)
       : null;
 
-/** 天上可以點的東西：太陽和兩朵雲。左上、右上是按鈕，讓開 */
+/** 天上可以點的東西：太陽和兩朵雲。最上面一排是按鈕，讓開 */
 const skyLayout = (g: Geometry) =>
   g.w > 480
     ? {
-        sun: { x: g.w - 150, y: 66 },
+        sun: { x: g.w - 120, y: 104 },
         clouds: [
-          { x: g.w * 0.24, y: 88, s: 1 },
-          { x: g.w * 0.5, y: 52, s: 0.8 },
+          { x: g.w * 0.16, y: 112, s: 1 },
+          { x: g.w * 0.48, y: 104, s: 0.8 },
         ],
       }
     : {
-        sun: { x: g.w * 0.55, y: 64 },
+        sun: { x: g.w * 0.52, y: 122 },
         clouds: [
-          { x: g.w * 0.16, y: 138, s: 1 },
-          { x: g.w * 0.68, y: 152, s: 0.8 },
+          { x: g.w * 0.12, y: 142, s: 1 },
+          { x: g.w * 0.72, y: 156, s: 0.8 },
         ],
       };
 
 export class Sandbox {
   mode: Mode = { kind: "hand" };
+  /** 藏起來的時候整個停住 */
+  paused = false;
   private grid: SandGrid | null = null;
   private geom: Geometry | null = null;
   private image: SandImage | null = null;
@@ -834,7 +782,8 @@ export class Sandbox {
   private loop = (now: number) => {
     const ctx = this.canvas.getContext("2d");
     const { geom: g, grid: f } = this;
-    if (ctx && g && f) {
+    if (this.paused) this.lastTime = 0;
+    else if (ctx && g && f) {
       // 切到背景再回來時不要一次補太多
       this.acc += Math.min(100, this.lastTime ? now - this.lastTime : TICK_MS);
       this.lastTime = now;
